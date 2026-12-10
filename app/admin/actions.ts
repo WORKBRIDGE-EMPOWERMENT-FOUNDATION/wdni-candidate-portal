@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
-import { BUCKET, PHONE_SIGNIN, STATUSES, type CandidateStatus } from "@/lib/constants";
+import { BUCKET, PHONE_SIGNIN, STATUSES, STATUS_LABELS, type CandidateStatus } from "@/lib/constants";
+import { setFlash } from "@/lib/flash";
 import { normalizeNgPhone } from "@/lib/phone";
 
 export type FormState = { ok?: string; error?: string; details?: string[] } | null;
@@ -131,13 +132,14 @@ export async function importCsv(_prev: FormState, formData: FormData): Promise<F
   };
 }
 
-export async function updateStatus(id: string, formData: FormData) {
+export async function updateStatus(id: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const { supabase, user } = await requireAdmin();
   const status = String(formData.get("status") ?? "") as CandidateStatus;
-  if (!STATUSES.includes(status)) return;
+  if (!STATUSES.includes(status)) return { error: "Choose a decision first." };
   const note = String(formData.get("review_note") ?? "").trim();
+  if (status === "needs_changes" && !note) return { error: "Add a note telling the candidate what to change." };
 
-  await supabase
+  const { error } = await supabase
     .from("shortlist")
     .update({
       status,
@@ -146,17 +148,25 @@ export async function updateStatus(id: string, formData: FormData) {
       reviewed_at: new Date().toISOString(),
     })
     .eq("id", id);
+  if (error) return { error: `Decision not saved: ${error.message}` };
 
   revalidatePath(`/admin/candidates/${id}`);
   revalidatePath("/admin");
+  return { ok: `Decision saved: ${STATUS_LABELS[status]}` };
 }
 
 export async function deleteCandidate(id: string) {
   const { supabase } = await requireAdmin();
+  const { data: entry } = await supabase.from("shortlist").select("full_name").eq("id", id).maybeSingle();
   const { data: docs } = await supabase.from("documents").select("storage_path").eq("shortlist_id", id);
   const paths = (docs ?? []).map((d) => d.storage_path as string);
   if (paths.length) await supabase.storage.from(BUCKET).remove(paths);
-  await supabase.from("shortlist").delete().eq("id", id);
+  const { error } = await supabase.from("shortlist").delete().eq("id", id);
+  if (error) {
+    await setFlash("error", "Candidate not deleted", error.message);
+    redirect(`/admin/candidates/${id}`);
+  }
+  await setFlash("success", `${entry?.full_name ?? "Candidate"} removed from the shortlist`);
   revalidatePath("/admin");
   redirect("/admin");
 }

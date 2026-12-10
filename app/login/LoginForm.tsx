@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { toast } from "sonner";
+import { Spinner } from "@/components/Spinner";
 import { PHONE_SIGNIN } from "@/lib/constants";
 import { requestOtp, verifyOtp, type Channel } from "./actions";
 
@@ -17,10 +19,14 @@ export function LoginForm() {
     setError(null);
     setInfo(null);
     startTransition(async () => {
-      const res = await requestOtp(identifier);
+      const res = await requestOtp(identifier).catch(() => ({ ok: false as const, error: "Connection problem. Check your internet and try again." }));
       if (!res.ok) return setError(res.error);
+      const again = !!sent;
       setSent({ channel: res.channel, target: res.target });
       setCode("");
+      toast.success(again ? "New code sent" : "Code sent", {
+        description: res.channel === "email" ? `Check ${res.target} (and your spam folder).` : `Check your SMS on ${res.target}.`,
+      });
       setInfo(res.channel === "email" ? `We sent a code to ${res.target}.` : `We sent a code by SMS to ${res.target}.`);
     });
   }
@@ -30,7 +36,7 @@ export function LoginForm() {
     if (!sent) return;
     setError(null);
     startTransition(async () => {
-      const res = await verifyOtp(sent.channel, sent.target, code);
+      const res = await verifyOtp(sent.channel, sent.target, code).catch(() => ({ ok: false as const, error: "Connection problem. Check your internet and try again." }));
       if (!res.ok) return setError(res.error);
       window.location.assign(res.redirectTo);
     });
@@ -71,7 +77,7 @@ export function LoginForm() {
             </p>
           )}
           <button className="btn-primary w-full py-3" disabled={pending}>
-            {pending ? "Sending code…" : "Send me a code"}
+            {pending ? <Spinner label="Sending code…" /> : "Send me a code"}
           </button>
         </form>
       ) : (
@@ -100,7 +106,7 @@ export function LoginForm() {
             </p>
           )}
           <button className="btn-primary w-full py-3" disabled={pending || code.length < 6}>
-            {pending ? "Checking code…" : "Sign in"}
+            {pending ? <Spinner label="Checking code…" /> : "Sign in"}
           </button>
           <div className="flex flex-wrap justify-between gap-2 text-sm">
             <button

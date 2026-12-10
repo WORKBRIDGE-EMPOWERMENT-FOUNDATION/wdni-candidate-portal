@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Figtree } from "next/font/google";
+import { Suspense } from "react";
+import { AppToaster } from "@/components/AppToaster";
 import "./globals.css";
 
 // Same typeface as wdni.ng.
@@ -19,7 +21,12 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={figtree.variable}>
-      <body className="min-h-screen">{children}</body>
+      <body className="min-h-screen">
+        {children}
+        <Suspense fallback={null}>
+          <AppToaster />
+        </Suspense>
+      </body>
     </html>
   );
 }

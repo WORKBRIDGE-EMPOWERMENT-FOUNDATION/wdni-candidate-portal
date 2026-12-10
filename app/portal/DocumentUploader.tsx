@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { toast } from "sonner";
+import { Spinner } from "@/components/Spinner";
 import { createClient } from "@/lib/supabase/client";
 import { BUCKET } from "@/lib/constants";
 import { MAX_FILE_BYTES, type DocSpec } from "@/lib/form-config";
@@ -25,15 +27,20 @@ export function DocumentUploader({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  function fail(message: string) {
+    setError(message);
+    toast.error(`${spec.label} not uploaded`, { description: message });
+  }
+
   async function handleFile(file: File) {
     setError(null);
     const accepted = spec.accept.split(",");
     if (!accepted.includes(file.type)) {
-      setError(accepted.includes("application/pdf") ? "Use a JPG, PNG or PDF file." : "Use a JPG or PNG photo.");
+      fail(accepted.includes("application/pdf") ? "Use a JPG, PNG or PDF file." : "Use a JPG or PNG photo.");
       return;
     }
     if (file.size > MAX_FILE_BYTES) {
-      setError("This file is larger than 5 MB. Take a smaller photo or compress the scan.");
+      fail(`This file is ${(file.size / 1024 / 1024).toFixed(1)} MB; the limit is 5 MB. Take a smaller photo or compress the scan.`);
       return;
     }
 
@@ -45,7 +52,7 @@ export function DocumentUploader({
         .from(BUCKET)
         .upload(path, file, { contentType: file.type, upsert: false });
       if (uploadError) {
-        setError("Upload failed. Check your connection and try again.");
+        fail("Upload failed. Check your connection and try again.");
         return;
       }
       const res = await recordDocument({
@@ -57,10 +64,13 @@ export function DocumentUploader({
       });
       if (!res.ok) {
         await supabase.storage.from(BUCKET).remove([path]);
-        setError(res.error);
+        fail(res.error);
         return;
       }
       onUploaded(res.document);
+      toast.success(`${spec.label} ${existing ? "replaced" : "uploaded"}`);
+    } catch {
+      fail("Upload failed. Check your connection and try again.");
     } finally {
       setBusy(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -72,6 +82,7 @@ export function DocumentUploader({
     const supabase = createClient();
     const { data } = await supabase.storage.from(BUCKET).createSignedUrl(existing.storage_path, 300);
     if (data?.signedUrl) window.open(data.signedUrl, "_blank", "noopener");
+    else toast.error("Couldn't open the file", { description: "Check your connection and try again." });
   }
 
   return (
@@ -126,7 +137,7 @@ export function DocumentUploader({
           disabled={busy}
           onClick={() => inputRef.current?.click()}
         >
-          {busy ? "Uploading…" : existing ? "Replace file" : "Upload file"}
+          {busy ? <Spinner label="Uploading…" /> : existing ? "Replace file" : "Upload file"}
         </button>
       </div>
     </li>

@@ -6,16 +6,8 @@ import { SubmissionSummary } from "@/components/SubmissionSummary";
 import { requireAdmin } from "@/lib/auth";
 import { BUCKET, formatDateTime, one, type CandidateStatus } from "@/lib/constants";
 import { fromDbRow } from "@/lib/form-config";
-import { deleteCandidate, updateStatus } from "../../actions";
-
-const REVIEW_OPTIONS: CandidateStatus[] = ["approved", "needs_changes", "rejected", "submitted"];
-
-const DECISION_COPY: Record<string, { label: string; hint: string }> = {
-  approved: { label: "Approve", hint: "Verified and ready for training" },
-  needs_changes: { label: "Ask for changes", hint: "Reopens their form with your note" },
-  rejected: { label: "Not selected", hint: "Closes the application" },
-  submitted: { label: "Awaiting review", hint: "Undo a decision" },
-};
+import { deleteCandidate } from "../../actions";
+import { DecisionForm } from "./DecisionForm";
 
 export default async function CandidatePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -90,43 +82,12 @@ export default async function CandidatePage({ params }: { params: Promise<{ id: 
         </div>
 
         <aside className="order-1 space-y-4 lg:order-2">
-          <form action={updateStatus.bind(null, id)} className="panel space-y-4 p-5 lg:sticky lg:top-6">
-            <h2 className="text-lg">Decision</h2>
-            <fieldset className="space-y-2">
-              <legend className="sr-only">Set status</legend>
-              {REVIEW_OPTIONS.map((s) => (
-                <label
-                  key={s}
-                  className="flex cursor-pointer items-start gap-3 rounded-md border border-line px-3 py-2.5 has-[:checked]:border-brand has-[:checked]:bg-brand-50"
-                >
-                  <input
-                    type="radio"
-                    name="status"
-                    value={s}
-                    defaultChecked={REVIEW_OPTIONS.includes(status) ? status === s : s === "approved"}
-                    className="mt-1 accent-brand"
-                  />
-                  <span>
-                    <span className="block text-[15px] font-bold">{DECISION_COPY[s].label}</span>
-                    <span className="block text-[13px] text-muted">{DECISION_COPY[s].hint}</span>
-                  </span>
-                </label>
-              ))}
-            </fieldset>
-            <div>
-              <label htmlFor="review_note" className="field-label">Note to the candidate</label>
-              <p className="text-[13px] text-muted">Shown in their portal.</p>
-              <textarea
-                id="review_note"
-                name="review_note"
-                rows={4}
-                defaultValue={(entry.review_note as string | null) ?? ""}
-                placeholder="Please upload a clearer photo of your NIN slip."
-                className="input mt-1.5"
-              />
-            </div>
-            <button className="btn-primary w-full">Save decision</button>
-          </form>
+          <DecisionForm
+            id={id}
+            name={entry.full_name as string}
+            status={status}
+            note={(entry.review_note as string | null) ?? ""}
+          />
 
           <form action={deleteCandidate.bind(null, id)} className="rounded-lg border border-red-200 bg-white p-5">
             <h2 className="text-[15px] font-bold text-red-900">Remove from shortlist</h2>

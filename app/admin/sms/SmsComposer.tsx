@@ -2,6 +2,8 @@
 
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { Spinner } from "@/components/Spinner";
 import { STATUSES, STATUS_LABELS, STATUS_STYLES, formatDateTime, type CandidateStatus } from "@/lib/constants";
 import { personalise } from "@/lib/email-html";
 import { NAIRA_PER_PAGE, smsStats, toPlainSms } from "@/lib/sms-text";
@@ -110,6 +112,7 @@ export function SmsComposer({
     setResults({});
     setFatal(null);
     stopRef.current = false;
+    const tally: SmsResult[] = [];
     for (let i = 0; i < queue.length; i += BATCH) {
       if (stopRef.current) break;
       try {
@@ -118,6 +121,7 @@ export function SmsComposer({
           setFatal(res.error);
           break;
         }
+        tally.push(...(res.results ?? []));
         setResults((prev) => {
           const next = { ...prev };
           for (const r of res.results ?? []) next[r.id] = r;
@@ -130,7 +134,18 @@ export function SmsComposer({
     }
     setPhase("done");
     router.refresh();
+    finishToast(tally, queue.length);
   }
+
+  function finishToast(all: SmsResult[], queuedCount: number) {
+    const ok = all.filter((r) => r.ok).length;
+    const failedCount = all.length - ok;
+    const stopped = all.length < queuedCount;
+    if (all.length === 0) toast.error("Nothing was sent", { description: "Sending stopped before the first batch. See the message below." });
+    else if (failedCount === 0 && !stopped) toast.success(`Sent to ${ok} candidate${ok === 1 ? "" : "s"}`);
+    else toast.warning(`${ok} sent, ${failedCount} failed${stopped ? `, ${queuedCount - all.length} not attempted` : ""}`, { description: "See the details below." });
+  }
+
 
   const done = Object.keys(results).length;
   const sentOk = Object.values(results).filter((r) => r.ok).length;
@@ -323,9 +338,9 @@ export function SmsComposer({
                 type="button"
                 className="btn-secondary"
                 disabled={testing || !testPhone.trim() || !body.trim() || tooLong}
-                onClick={() => startTest(async () => setTestMsg(await sendTestSms(testPhone, body, sample)))}
+                onClick={() => startTest(async () => { const r = await sendTestSms(testPhone, body, sample).catch((): { ok?: string; error?: string } => ({ error: "Connection problem. Try again." })); setTestMsg(r); if (r.ok) toast.success("Test SMS sent", { description: r.ok }); else toast.error("Test SMS not sent", { description: r.error }); })}
               >
-                {testing ? "Sending…" : "Send test"}
+                {testing ? <Spinner label="Sending…" /> : "Send test"}
               </button>
             </div>
             {testMsg?.ok && <p role="status" className="text-sm text-emerald-800">{testMsg.ok}</p>}

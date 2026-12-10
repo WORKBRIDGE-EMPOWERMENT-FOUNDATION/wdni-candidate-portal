@@ -2,6 +2,8 @@
 
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { Spinner } from "@/components/Spinner";
 import { STATUSES, STATUS_LABELS, STATUS_STYLES, formatDateTime, type CandidateStatus } from "@/lib/constants";
 import { personalise, renderEmailHtml } from "@/lib/email-html";
 import { sendBatch, sendTestEmail, type BatchResult } from "./actions";
@@ -98,6 +100,7 @@ export function MessageComposer({
     setResults({});
     setFatal(null);
     stopRef.current = false;
+    const tally: BatchResult[] = [];
     for (let i = 0; i < queue.length; i += BATCH) {
       if (stopRef.current) break;
       const batch = queue.slice(i, i + BATCH);
@@ -107,6 +110,7 @@ export function MessageComposer({
           setFatal(res.error);
           break;
         }
+        tally.push(...(res.results ?? []));
         setResults((prev) => {
           const next = { ...prev };
           for (const r of res.results ?? []) next[r.id] = r;
@@ -119,7 +123,18 @@ export function MessageComposer({
     }
     setPhase("done");
     router.refresh();
+    finishToast(tally, queue.length);
   }
+
+  function finishToast(all: BatchResult[], queuedCount: number) {
+    const ok = all.filter((r) => r.ok).length;
+    const failedCount = all.length - ok;
+    const stopped = all.length < queuedCount;
+    if (all.length === 0) toast.error("Nothing was sent", { description: "Sending stopped before the first batch. See the message below." });
+    else if (failedCount === 0 && !stopped) toast.success(`Sent to ${ok} candidate${ok === 1 ? "" : "s"}`);
+    else toast.warning(`${ok} sent, ${failedCount} failed${stopped ? `, ${queuedCount - all.length} not attempted` : ""}`, { description: "See the details below." });
+  }
+
 
   const total = phase === "edit" || phase === "confirm" ? selected.length : Object.keys(results).length;
   const sentOk = Object.values(results).filter((r) => r.ok).length;
@@ -272,9 +287,9 @@ export function MessageComposer({
               type="button"
               className="btn-secondary"
               disabled={testing || !subject.trim() || !body.trim()}
-              onClick={() => startTest(async () => setTestMsg(await sendTestEmail(subject, body, sample)))}
+              onClick={() => startTest(async () => { const r = await sendTestEmail(subject, body, sample).catch((): { ok?: string; error?: string } => ({ error: "Connection problem. Try again." })); setTestMsg(r); if (r.ok) toast.success("Test email sent", { description: r.ok }); else toast.error("Test email not sent", { description: r.error }); })}
             >
-              {testing ? "Sending test…" : `Send a test to ${adminEmail || "me"}`}
+              {testing ? <Spinner label="Sending test…" /> : `Send a test to ${adminEmail || "me"}`}
             </button>
             {testMsg?.ok && <p role="status" className="text-sm text-emerald-800">{testMsg.ok}</p>}
             {testMsg?.error && <p role="alert" className="text-sm text-red-800">{testMsg.error}</p>}

@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { Spinner } from "@/components/Spinner";
 import { PHONE_SIGNIN } from "@/lib/constants";
 import { addCandidate, importCsv, type FormState } from "../actions";
 
@@ -24,14 +26,34 @@ function Feedback({ state }: { state: FormState }) {
   );
 }
 
+/** Toasts the result of a form action and clears the form when it worked. */
+function useResultToast(state: FormState, form: React.RefObject<HTMLFormElement | null>) {
+  useEffect(() => {
+    if (!state) return;
+    if (state.ok && !state.error) {
+      toast.success(state.ok);
+      form.current?.reset();
+    } else if (state.ok && state.error) {
+      toast.warning(state.ok, { description: `${state.error.replace(/:$/, "")}. See the list below the form.` });
+      form.current?.reset();
+    } else if (state.error) {
+      toast.error(state.error);
+    }
+  }, [state, form]);
+}
+
 export function ShortlistForms({ invite }: { invite: string }) {
   const [addState, addAction, adding] = useActionState(addCandidate, null);
   const [csvState, csvAction, importing] = useActionState(importCsv, null);
   const [copied, setCopied] = useState(false);
+  const addForm = useRef<HTMLFormElement>(null);
+  const csvForm = useRef<HTMLFormElement>(null);
+  useResultToast(addState, addForm);
+  useResultToast(csvState, csvForm);
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
-      <form action={addAction} className="panel space-y-4 p-6">
+      <form ref={addForm} action={addAction} className="panel space-y-4 p-6">
         <h2 className="text-lg">Add one candidate</h2>
         <div>
           <label htmlFor="full_name" className="field-label">Full name</label>
@@ -52,10 +74,10 @@ export function ShortlistForms({ invite }: { invite: string }) {
           <input id="cohort" name="cohort" defaultValue="Pioneer 100" className="input mt-1.5" />
         </div>
         <Feedback state={addState} />
-        <button className="btn-primary" disabled={adding}>{adding ? "Adding…" : "Add to shortlist"}</button>
+        <button className="btn-primary" disabled={adding}>{adding ? <Spinner label="Adding…" /> : "Add to shortlist"}</button>
       </form>
 
-      <form action={csvAction} className="panel space-y-4 p-6">
+      <form ref={csvForm} action={csvAction} className="panel space-y-4 p-6">
         <h2 className="text-lg">Import from a spreadsheet</h2>
         <p className="text-[15px] text-muted">
           In Excel or Google Sheets, save the list as CSV with the columns <code>full_name, email, phone</code>.
@@ -77,7 +99,7 @@ export function ShortlistForms({ invite }: { invite: string }) {
           <input id="csv_cohort" name="cohort" defaultValue="Pioneer 100" className="input mt-1.5" />
         </div>
         <Feedback state={csvState} />
-        <button className="btn-primary" disabled={importing}>{importing ? "Importing…" : "Import"}</button>
+        <button className="btn-primary" disabled={importing}>{importing ? <Spinner label="Importing…" /> : "Import"}</button>
       </form>
 
       <div className="panel space-y-3 p-6 lg:col-span-2">
@@ -87,7 +109,13 @@ export function ShortlistForms({ invite }: { invite: string }) {
             type="button"
             className="btn-secondary"
             onClick={async () => {
-              await navigator.clipboard.writeText(invite);
+              try {
+                await navigator.clipboard.writeText(invite);
+              } catch {
+                toast.error("Couldn't copy", { description: "Select the text and copy it by hand." });
+                return;
+              }
+              toast.success("Invite message copied");
               setCopied(true);
               setTimeout(() => setCopied(false), 2000);
             }}

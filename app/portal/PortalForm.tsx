@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { toast } from "sonner";
+import { Spinner } from "@/components/Spinner";
 import { SubmissionSummary } from "@/components/SubmissionSummary";
 import {
   ACTIVE_DOCUMENTS, ACTIVE_SECTIONS, COLLECT_FINAL_STAGE, isVisible, missingDocuments, validateFields, type Field, type Values,
@@ -95,40 +97,78 @@ export function PortalForm({
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  /** Moves focus to the first field with a problem, so people on phones don't have to hunt for it. */
+  function focusFirstError(errs: Record<string, string>) {
+    const first = Object.keys(errs)[0];
+    if (!first) return;
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`f-${first}`) ?? document.querySelector<HTMLElement>(`[name="${first}"]`);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      el?.focus({ preventScroll: true });
+    });
+  }
+
   function save(advance: boolean) {
     setMessage(null);
     if (section && advance) {
       const sectionErrors = validateFields(section.fields, values);
-      if (Object.keys(sectionErrors).length) {
+      const n = Object.keys(sectionErrors).length;
+      if (n) {
         setErrors(sectionErrors);
         setMessage({ kind: "error", text: "Please complete the highlighted fields." });
+        toast.error(n === 1 ? "1 field needs your attention" : `${n} fields need your attention`, {
+          description: "They are highlighted in red.",
+        });
+        focusFirstError(sectionErrors);
         return;
       }
     }
     startTransition(async () => {
-      const res = await saveDraft(values);
-      if (!res.ok) {
-        if (res.fieldErrors) setErrors(res.fieldErrors);
-        setMessage({ kind: "error", text: res.error });
-        return;
+      try {
+        const res = await saveDraft(values);
+        if (!res.ok) {
+          if (res.fieldErrors) {
+            setErrors(res.fieldErrors);
+            focusFirstError(res.fieldErrors);
+          }
+          setMessage({ kind: "error", text: res.error });
+          toast.error("Not saved", { description: res.error });
+          return;
+        }
+        setDirty(false);
+        if (advance) {
+          toast.success(`${current.title} saved`);
+          goTo(step + 1);
+        } else {
+          toast.success("Progress saved", { description: "You can sign out and come back any time." });
+        }
+      } catch {
+        toast.error("Not saved: connection problem", { description: "Check your internet connection and try again. Your answers are still here." });
       }
-      setDirty(false);
-      if (advance) goTo(step + 1);
-      else setMessage({ kind: "ok", text: "Saved. You can sign out and come back any time." });
     });
   }
 
   function submit() {
     setMessage(null);
     startTransition(async () => {
-      const res = await submitApplication(values, declaration);
-      if (!res.ok) {
-        if (res.fieldErrors) setErrors(res.fieldErrors);
-        setMessage({ kind: "error", text: res.error });
-        return;
+      try {
+        const res = await submitApplication(values, declaration);
+        if (!res.ok) {
+          if (res.fieldErrors) setErrors(res.fieldErrors);
+          setMessage({ kind: "error", text: res.error });
+          toast.error("Not submitted", { description: res.error });
+          return;
+        }
+        setDirty(false);
+        toast.success("Your candidate file has been submitted", {
+          description: "Thank you. We will email you the commencement date and schedule.",
+          duration: 8000,
+        });
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        router.refresh();
+      } catch {
+        toast.error("Not submitted: connection problem", { description: "Check your internet connection and try again." });
       }
-      setDirty(false);
-      router.refresh();
     });
   }
 
@@ -337,11 +377,11 @@ export function PortalForm({
               )}
               {current.id === "review" ? (
                 <button type="button" className="btn-primary" disabled={pending || !readyToSubmit || !declaration} onClick={submit}>
-                  {pending ? "Submitting…" : "Submit my candidate file"}
+                  {pending ? <Spinner label="Submitting…" /> : "Submit my candidate file"}
                 </button>
               ) : section ? (
                 <button type="button" className="btn-primary" disabled={pending} onClick={() => save(true)}>
-                  {pending ? "Saving…" : "Save and continue"}
+                  {pending ? <Spinner label="Saving…" /> : "Save and continue"}
                 </button>
               ) : (
                 <button type="button" className="btn-primary" onClick={() => goTo(step + 1)}>

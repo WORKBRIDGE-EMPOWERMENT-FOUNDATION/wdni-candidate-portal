@@ -1,5 +1,7 @@
 "use server";
 
+import { setFlash } from "@/lib/flash";
+
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeNgPhone } from "@/lib/phone";
@@ -100,5 +102,6 @@ export async function verifyOtp(channel: Channel, target: string, token: string)
   }
 
   const { data: isAdmin } = await supabase.rpc("is_admin");
+  await setFlash("success", "You're signed in", isAdmin ? "Welcome to the HR console." : "Your progress is saved as you go.");
   return { ok: true, redirectTo: isAdmin ? "/admin" : "/portal" };
 }
