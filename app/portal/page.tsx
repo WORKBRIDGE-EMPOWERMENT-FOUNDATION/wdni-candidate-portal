@@ -1,4 +1,6 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
+import { PortalNav } from "@/components/PortalNav";
 import { SignOutButton, SiteHeader } from "@/components/SiteHeader";
 import { StatusBadge } from "@/components/StatusBadge";
 import { SubmissionSummary } from "@/components/SubmissionSummary";
@@ -68,7 +70,7 @@ export default async function PortalPage() {
 
   return (
     <>
-      <SiteHeader href="/portal" right={<SignOutButton />} />
+      <SiteHeader href="/portal" right={<PortalNav approved={status === "approved"} />} />
       <main className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6 lg:pt-10">
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -129,6 +131,9 @@ export default async function PortalPage() {
                       Your candidate file has been approved. The WDNI team will contact you about training dates and
                       what to bring.
                     </p>
+                    <Link href="/portal/sessions" className="btn-accent mt-5 w-full">
+                      Session recordings &amp; slides
+                    </Link>
                     {entry.review_note ? (
                       <p className="mt-4 whitespace-pre-line border-t border-white/15 pt-4 text-[15px] leading-relaxed">
                         {entry.review_note as string}

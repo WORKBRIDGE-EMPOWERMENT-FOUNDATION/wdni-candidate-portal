@@ -1,0 +1,89 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { requireAdmin } from "@/lib/auth";
+import { setFlash } from "@/lib/flash";
+import { isHttpUrl, SESSION_BUCKET } from "@/lib/sessions";
+import type { FormState } from "../actions";
+
+function text(formData: FormData, key: string) {
+  return String(formData.get(key) ?? "").trim();
+}
+
+/** Create (id null) or update a session. Slides are uploaded from the browser first; we get their path. */
+export async function saveSession(id: string | null, _prev: FormState, formData: FormData): Promise<FormState> {
+  const { supabase } = await requireAdmin();
+
+  const title = text(formData, "title");
+  const held_on = text(formData, "held_on") || null;
+  const summary = text(formData, "summary") || null;
+  const recording_url = text(formData, "recording_url") || null;
+  const slides_url = text(formData, "slides_url") || null;
+  const published = formData.get("published") === "on";
+  const newSlidesPath = text(formData, "slides_path") || null;
+  const newSlidesName = text(formData, "slides_name") || null;
+  const removeSlides = formData.get("remove_slides") === "on";
+
+  if (!title) return { error: "Give the session a title." };
+  if (held_on && !/^\d{4}-\d{2}-\d{2}$/.test(held_on)) return { error: "The date isn't valid." };
+  if (recording_url && !isHttpUrl(recording_url)) return { error: "The recording link must start with https://" };
+  if (slides_url && !isHttpUrl(slides_url)) return { error: "The slides link must start with https://" };
+  if (newSlidesPath && !newSlidesPath.startsWith("slides/")) return { error: "Slides upload not recognised. Try again." };
+
+  const row: Record<string, unknown> = { title, held_on, summary, recording_url, slides_url, published };
+
+  let oldPath: string | null = null;
+  if (id) {
+    const { data: current } = await supabase.from("class_sessions").select("slides_path").eq("id", id).maybeSingle();
+    if (!current) return { error: "This session no longer exists." };
+    oldPath = (current.slides_path as string | null) ?? null;
+  }
+  if (newSlidesPath) {
+    row.slides_path = newSlidesPath;
+    row.slides_name = newSlidesName;
+  } else if (removeSlides) {
+    row.slides_path = null;
+    row.slides_name = null;
+  }
+
+  const result = id
+    ? await supabase.from("class_sessions").update(row).eq("id", id).select("id").single()
+    : await supabase.from("class_sessions").insert(row).select("id").single();
+  if (result.error || !result.data) return { error: `Not saved: ${result.error?.message ?? "unknown error"}.` };
+
+  // Tidy up the file we replaced or removed.
+  if (oldPath && (newSlidesPath || removeSlides) && oldPath !== newSlidesPath) {
+    await supabase.storage.from(SESSION_BUCKET).remove([oldPath]);
+  }
+
+  revalidatePath("/admin/sessions");
+  revalidatePath("/portal/sessions");
+
+  if (!id) {
+    await setFlash(
+      "success",
+      "Session added",
+      published ? "Approved candidates can see it now." : "It's a draft. Tick “Show to candidates” when it's ready.",
+    );
+    redirect(`/admin/sessions/${result.data.id}`);
+  }
+  return { ok: published ? "Saved. Approved candidates can see it." : "Saved as a draft (hidden from candidates)." };
+}
+
+export async function deleteSession(id: string) {
+  const { supabase } = await requireAdmin();
+  const { data: current } = await supabase.from("class_sessions").select("title, slides_path").eq("id", id).maybeSingle();
+  if (current) {
+    const { error } = await supabase.from("class_sessions").delete().eq("id", id);
+    if (error) {
+      await setFlash("error", "Session not deleted", error.message);
+      redirect(`/admin/sessions/${id}`);
+    }
+    if (current.slides_path) await supabase.storage.from(SESSION_BUCKET).remove([current.slides_path as string]);
+    await setFlash("success", "Session deleted", current.title as string);
+  }
+  revalidatePath("/admin/sessions");
+  revalidatePath("/portal/sessions");
+  redirect("/admin/sessions");
+}
