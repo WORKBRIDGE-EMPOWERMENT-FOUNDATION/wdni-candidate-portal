@@ -36,6 +36,13 @@ export function formatSessionDate(value: string | null | undefined) {
   });
 }
 
+/** Accepts a plain link or a pasted embed code (`<iframe src="…">`) and returns just the link. */
+export function cleanRecordingInput(raw: string): string {
+  const value = raw.trim();
+  const src = value.match(/<iframe[^>]*\ssrc=["']([^"']+)["']/i);
+  return (src ? src[1] : value).replace(/&amp;/g, "&");
+}
+
 /**
  * Turns a share link into a URL that can be embedded in an <iframe>, or null if we don't
  * recognise the host (the page then shows a plain "Watch recording" link instead).
@@ -44,7 +51,7 @@ export function toEmbedUrl(raw: string | null | undefined): string | null {
   if (!raw) return null;
   let url: URL;
   try {
-    url = new URL(raw.trim());
+    url = new URL(cleanRecordingInput(raw));
   } catch {
     return null;
   }
@@ -70,6 +77,11 @@ export function toEmbedUrl(raw: string | null | undefined): string | null {
     return m ? `https://player.vimeo.com/video/${m[1]}` : null;
   }
   if (host === "player.vimeo.com") return url.toString();
+  if (host === "share.fireflies.ai" || host === "app.fireflies.ai") {
+    // share.fireflies.ai/embed/meetings/ID, or a view link ending in ::ID
+    const m = url.pathname.match(/\/embed\/meetings\/(\w+)/) ?? url.pathname.match(/::(\w+)\/?$/);
+    return m ? `https://share.fireflies.ai/embed/meetings/${m[1]}` : null;
+  }
   if (host === "loom.com") {
     const m = url.pathname.match(/^\/(?:share|embed)\/(\w+)/);
     return m ? `https://www.loom.com/embed/${m[1]}` : null;

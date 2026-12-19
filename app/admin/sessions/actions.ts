@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { setFlash } from "@/lib/flash";
-import { isHttpUrl, SESSION_BUCKET } from "@/lib/sessions";
+import { cleanRecordingInput, isHttpUrl, SESSION_BUCKET } from "@/lib/sessions";
 import type { FormState } from "../actions";
 
 function text(formData: FormData, key: string) {
@@ -18,7 +18,7 @@ export async function saveSession(id: string | null, _prev: FormState, formData:
   const title = text(formData, "title");
   const held_on = text(formData, "held_on") || null;
   const summary = text(formData, "summary") || null;
-  const recording_url = text(formData, "recording_url") || null;
+  const recording_url = cleanRecordingInput(text(formData, "recording_url")) || null;
   const slides_url = text(formData, "slides_url") || null;
   const published = formData.get("published") === "on";
   const newSlidesPath = text(formData, "slides_path") || null;

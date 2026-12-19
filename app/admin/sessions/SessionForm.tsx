@@ -74,17 +74,17 @@ export function SessionForm({ session }: { session: ClassSession | null }) {
         <div>
           <label htmlFor="recording_url" className="field-label">Recording link</label>
           <p className="text-[13px] text-muted">
-            YouTube (unlisted is best: it adjusts to slow connections), Google Drive, Vimeo or Loom. For Drive, set
+            Paste a link or an embed code from Fireflies, YouTube (unlisted is best: it adjusts to slow connections), Google Drive, Vimeo or Loom. For Drive, set
             sharing to <strong>Anyone with the link → Viewer</strong> or candidates can&apos;t play it.
           </p>
-          <input id="recording_url" name="recording_url" type="url" value={recording}
+          <input id="recording_url" name="recording_url" type="text" inputMode="url" value={recording}
             onChange={(e) => setRecording(e.target.value)} className="input mt-1"
             placeholder="https://youtu.be/… or https://drive.google.com/file/d/…" />
           {recording && (
             <p className={`mt-1 text-[13px] font-semibold ${embed ? "text-brand-dark" : "text-orange-700"}`}>
               {embed
                 ? "✓ Will play inside the portal."
-                : "Not a YouTube/Drive/Vimeo/Loom link, so candidates will get an “open in new tab” link instead."}
+                : "Not a Fireflies/YouTube/Drive/Vimeo/Loom link, so candidates will get an “open in new tab” link instead."}
             </p>
           )}
         </div>
