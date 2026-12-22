@@ -105,14 +105,15 @@ export default async function AdminAcademyPage({ searchParams }: { searchParams:
       <div className="space-y-6">
         {header}
         <div className="panel max-w-2xl p-6">
-          <h2 className="text-xl">One setup step left</h2>
+          <h2 className="text-xl">The academy database needs an update</h2>
           <p className="mt-2 text-[15px] leading-relaxed text-muted">
-            The academy&apos;s database tables don&apos;t exist yet. In Supabase → SQL Editor, run these files from the
-            project, in order, then reload this page:
+            The database said: <code className="rounded bg-mist px-1.5 py-0.5 text-[13px] text-ink">{error.message}</code>
           </p>
+          <p className="mt-3 text-[15px] leading-relaxed text-muted">In Supabase → SQL Editor, run these files from the project, in order, then reload this page:</p>
           <ol className="mt-3 list-decimal space-y-1 pl-6 font-mono text-[14px]">
             <li>supabase/migrations/2026-12-19-class-sessions.sql</li>
             <li>supabase/migrations/2026-12-22-academy.sql</li>
+            <li>supabase/migrations/2026-12-22-academy-quiz-bank-fix.sql</li>
           </ol>
           <p className="mt-4 text-[13px] text-muted">Until then, candidates don&apos;t see the academy. You can still read the course on the “Course content” tab.</p>
         </div>

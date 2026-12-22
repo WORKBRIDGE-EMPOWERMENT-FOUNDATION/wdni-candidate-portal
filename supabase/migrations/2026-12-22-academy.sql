@@ -54,6 +54,10 @@ create table if not exists public.academy_progress (
   primary key (shortlist_id, step)
 );
 
+-- Upgrade tables created by an earlier version of this file.
+alter table public.academy_progress add column if not exists quiz_question_ids text[];
+alter table public.academy_progress alter column quiz_safety_misses type text[] using quiz_safety_misses::text[];
+
 drop trigger if exists academy_progress_updated_at on public.academy_progress;
 create trigger academy_progress_updated_at before update on public.academy_progress
   for each row execute function public.set_updated_at();
@@ -79,6 +83,8 @@ create table if not exists public.academy_quiz_attempts (
   safety_misses  text[],
   created_at     timestamptz not null default now()
 );
+alter table public.academy_quiz_attempts add column if not exists question_ids text[];
+alter table public.academy_quiz_attempts alter column safety_misses type text[] using safety_misses::text[];
 create index if not exists academy_quiz_attempts_idx on public.academy_quiz_attempts (shortlist_id, step, created_at desc);
 
 alter table public.academy_quiz_attempts enable row level security;
