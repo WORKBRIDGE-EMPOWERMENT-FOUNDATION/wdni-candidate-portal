@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { paginate, Pagination } from "@/components/Pagination";
 import { requireAdmin } from "@/lib/auth";
 import { formatSessionDate, SESSION_COLUMNS, type ClassSession } from "@/lib/sessions";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminSessionsPage() {
+export default async function AdminSessionsPage({ searchParams }: { searchParams: Promise<{ page?: string; size?: string }> }) {
+  const { page, size } = await searchParams;
   const { supabase } = await requireAdmin();
 
   const [{ data: rows, error }, { data: views }, { count: approvedCount }] = await Promise.all([
@@ -17,6 +19,14 @@ export default async function AdminSessionsPage() {
     supabase.from("shortlist").select("id", { count: "exact", head: true }).eq("status", "approved"),
   ]);
   const sessions = (rows ?? []) as ClassSession[];
+  const pg = paginate(sessions, page, size);
+  const hrefFor = (n: number) => {
+    const u = new URLSearchParams();
+    if (size) u.set("size", size);
+    if (n > 1) u.set("page", String(n));
+    const qs = u.toString();
+    return qs ? `/admin/sessions?${qs}` : "/admin/sessions";
+  };
   const openedBy = new Map<string, number>();
   for (const v of views ?? []) openedBy.set(v.session_id, (openedBy.get(v.session_id) ?? 0) + 1);
 
@@ -58,7 +68,7 @@ export default async function AdminSessionsPage() {
               </tr>
             </thead>
             <tbody>
-              {sessions.map((s) => (
+              {pg.items.map((s) => (
                 <tr key={s.id} className="border-b border-line last:border-0 hover:bg-mist">
                   <td className="px-4 py-3">
                     <Link href={`/admin/sessions/${s.id}`} className="font-bold text-brand-dark hover:underline">
@@ -90,6 +100,7 @@ export default async function AdminSessionsPage() {
               ))}
             </tbody>
           </table>
+          <Pagination {...pg} hrefFor={hrefFor} noun="sessions" />
         </div>
       )}
     </div>

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
+import { paginate, Pagination } from "@/components/Pagination";
 import { ANSWERS } from "@/lib/academy/answers";
 import { CHAPTERS, CHAPTER_KEYS, FINAL, ORIENTATION, STEP_KEYS, type StepKey } from "@/lib/academy/content";
 import {
@@ -12,7 +13,7 @@ import { saveAcademySettings, togglePilot } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-type Params = { tab?: string; q?: string; filter?: string; sort?: string };
+type Params = { tab?: string; q?: string; filter?: string; sort?: string; page?: string; size?: string };
 
 const STEP_SHORT: Record<StepKey, string> = {
   orientation: "Orientation", ch1: "Ch 1", ch2: "Ch 2", ch3: "Ch 3", ch4: "Ch 4", ch5: "Ch 5", final: "Week 6",
@@ -55,7 +56,7 @@ export default async function AdminAcademyPage({ searchParams }: { searchParams:
   const weekNo = currentChapter ? Number(currentChapter.slice(2)) : 0;
 
   const href = (change: Partial<Params>) => {
-    const next = { ...params, ...change };
+    const next = { ...params, page: undefined, ...change }; // any other change goes back to page 1
     const u = new URLSearchParams();
     for (const [k, v] of Object.entries(next)) if (v && !(k === "tab" && v === "learners")) u.set(k, v);
     const qs = u.toString();
@@ -260,6 +261,7 @@ export default async function AdminAcademyPage({ searchParams }: { searchParams:
   const completed = enrolled.filter((p) => p.completion === "completed").length;
   const behind = currentChapter ? enrolled.filter((p) => p.statuses[currentChapter] !== "done") : [];
   const messageIds = shown.map((p) => p.id).join(",");
+  const pg = paginate(shown, params.page, params.size);
 
   return (
     <div className="space-y-6">
@@ -322,6 +324,7 @@ export default async function AdminAcademyPage({ searchParams }: { searchParams:
         <div className="flex flex-wrap items-center justify-between gap-3">
           <form action="/admin/academy" className="flex flex-wrap items-center gap-2" role="search">
             {params.filter && <input type="hidden" name="filter" value={params.filter} />}
+            {params.size && <input type="hidden" name="size" value={params.size} />}
             <input name="q" defaultValue={params.q ?? ""} placeholder="Search by name" aria-label="Search learners" className="input w-56 py-2" />
             <select name="sort" defaultValue={sort} aria-label="Sort" className="input w-auto py-2">
               <option value="name">Sort: name</option>
@@ -358,7 +361,7 @@ export default async function AdminAcademyPage({ searchParams }: { searchParams:
                   {settings.mode === "off" ? "The academy is off. Turn it on under Schedule & access." : "Nobody matches."}
                 </td></tr>
               )}
-              {shown.map((p) => (
+              {pg.items.map((p) => (
                 <tr key={p.id} className="border-b border-line last:border-0 hover:bg-mist/60">
                   <td className="px-4 py-2.5">
                     <Link href={`/admin/academy/${p.id}`} className="font-bold text-brand-dark hover:underline">{p.full_name}</Link>
@@ -407,6 +410,7 @@ export default async function AdminAcademyPage({ searchParams }: { searchParams:
               ))}
             </tbody>
           </table>
+          <Pagination {...pg} hrefFor={(n) => href({ page: String(n) })} noun="learners" />
         </div>
         <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted">
           <span>Chapter squares:</span>

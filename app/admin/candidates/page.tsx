@@ -4,7 +4,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { requireAdmin } from "@/lib/auth";
 import { STATUSES, STATUS_LABELS, formatDateTime, one, type CandidateStatus } from "@/lib/constants";
 import { ACTIVE_DOCUMENTS } from "@/lib/form-config";
-import { PageSizeSelect } from "./PageSizeSelect";
+import { Pagination } from "@/components/Pagination";
 
 const PAGE_SIZES = [10, 25, 50, 100] as const;
 const SORTS = ["name", "state", "status", "documents", "submitted", "updated"] as const;
@@ -214,61 +214,10 @@ export default async function CandidatesPage({
             )}
           </tbody>
         </table>
-        {sorted.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3 text-[14px] text-muted">
-            <div className="flex items-center gap-4">
-              <span>
-                Showing <strong className="text-ink">{from}–{to}</strong> of <strong className="text-ink">{sorted.length}</strong>
-              </span>
-              <PageSizeSelect value={size} options={[...PAGE_SIZES]} />
-            </div>
-            {pageCount > 1 && (
-              <nav aria-label="Pagination" className="flex items-center gap-1">
-                <PageLink href={hrefWith({ page: String(page - 1) })} disabled={page === 1} label="Previous page">‹ Prev</PageLink>
-                {pageList(page, pageCount).map((p, i) =>
-                  p === "…" ? (
-                    <span key={`gap${i}`} className="px-1.5">…</span>
-                  ) : (
-                    <PageLink key={p} href={hrefWith({ page: String(p) })} current={p === page} label={`Page ${p}`}>{p}</PageLink>
-                  ),
-                )}
-                <PageLink href={hrefWith({ page: String(page + 1) })} disabled={page === pageCount} label="Next page">Next ›</PageLink>
-              </nav>
-            )}
-          </div>
-        )}
+        <Pagination page={page} pageCount={pageCount} size={size} total={sorted.length} from={from} to={to}
+          hrefFor={(n) => hrefWith({ page: String(n) })} />
       </div>
     </div>
-  );
-}
-
-/** 1 … 4 5 6 … 12 */
-function pageList(page: number, count: number): (number | "…")[] {
-  const keep = new Set([1, count, page - 1, page, page + 1].filter((p) => p >= 1 && p <= count));
-  const out: (number | "…")[] = [];
-  let prev = 0;
-  for (const p of [...keep].sort((a, b) => a - b)) {
-    if (p - prev > 1) out.push("…");
-    out.push(p);
-    prev = p;
-  }
-  return out;
-}
-
-function PageLink({
-  href, children, current, disabled, label,
-}: { href: string; children: React.ReactNode; current?: boolean; disabled?: boolean; label: string }) {
-  const base = "grid h-8 min-w-8 place-items-center rounded-md px-2 font-semibold";
-  if (disabled) return <span aria-disabled className={`${base} text-line`}>{children}</span>;
-  return (
-    <Link
-      href={href}
-      aria-label={label}
-      aria-current={current ? "page" : undefined}
-      className={`${base} ${current ? "bg-brand text-white" : "text-ink hover:bg-mist"}`}
-    >
-      {children}
-    </Link>
   );
 }
 

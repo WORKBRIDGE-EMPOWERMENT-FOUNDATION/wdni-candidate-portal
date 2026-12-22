@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
 import { MessageLinks } from "@/components/MessageLinks";
+import { paginate, Pagination } from "@/components/Pagination";
 import { SelectAll } from "@/components/SelectAll";
 import { requireAdmin } from "@/lib/auth";
 import { formatDateTime } from "@/lib/constants";
@@ -13,8 +14,8 @@ export const dynamic = "force-dynamic";
 
 const FILTERS = ["all", "none", "requested", "needs_changes", "submitted", "verified"] as const;
 
-export default async function PretrainingAdminPage({ searchParams }: { searchParams: Promise<{ status?: string; q?: string }> }) {
-  const { status: filterParam, q } = await searchParams;
+export default async function PretrainingAdminPage({ searchParams }: { searchParams: Promise<{ status?: string; q?: string; page?: string; size?: string }> }) {
+  const { status: filterParam, q, page, size } = await searchParams;
   const term = (q ?? "").trim().toLowerCase();
   const filter = (FILTERS as readonly string[]).includes(filterParam ?? "") ? filterParam! : "all";
   const { supabase } = await requireAdmin();
@@ -37,6 +38,16 @@ export default async function PretrainingAdminPage({ searchParams }: { searchPar
   const shown = (filter === "all" ? rows : rows.filter((r) => r.st === filter)).filter(
     (r) => !term || r.full_name.toLowerCase().includes(term),
   );
+  const pg = paginate(shown, page, size);
+  const hrefFor = (n: number) => {
+    const u = new URLSearchParams();
+    if (filter !== "all") u.set("status", filter);
+    if (q) u.set("q", q);
+    if (size) u.set("size", size);
+    if (n > 1) u.set("page", String(n));
+    const qs = u.toString();
+    return qs ? `/admin/pretraining?${qs}` : "/admin/pretraining";
+  };
   const outstanding = rows.filter((r) => r.st === "requested" || r.st === "needs_changes");
 
   return (
@@ -83,6 +94,7 @@ export default async function PretrainingAdminPage({ searchParams }: { searchPar
       <div className="flex flex-wrap items-center justify-between gap-3">
         <form action="/admin/pretraining" role="search" className="flex gap-2">
           {filter !== "all" && <input type="hidden" name="status" value={filter} />}
+          {size && <input type="hidden" name="size" value={size} />}
           <input name="q" defaultValue={q ?? ""} placeholder="Search by name" aria-label="Search" className="input w-56 py-2" />
           <button className="btn-secondary py-2">Search</button>
         </form>
@@ -109,7 +121,7 @@ export default async function PretrainingAdminPage({ searchParams }: { searchPar
           <table className="w-full min-w-[640px] text-left text-[15px]">
             <thead className="border-b border-line text-[12px] uppercase tracking-wide text-muted">
               <tr>
-                <th className="w-10 px-4 py-3"><SelectAll name="ids" label="Select all shown" /></th>
+                <th className="w-10 px-4 py-3"><SelectAll name="ids" label="Select everyone on this page" /></th>
                 <th className="px-3 py-3">Candidate</th>
                 <th className="px-3 py-3">Status</th>
                 <th className="px-3 py-3">Documents</th>
@@ -121,7 +133,7 @@ export default async function PretrainingAdminPage({ searchParams }: { searchPar
               {shown.length === 0 && (
                 <tr><td colSpan={6} className="px-4 py-8 text-center text-muted">Nobody here.</td></tr>
               )}
-              {shown.map((r) => {
+              {pg.items.map((r) => {
                 const chip = PRE_STATUS[r.st];
                 return (
                   <tr key={r.id} className="border-b border-line last:border-0 hover:bg-mist">
@@ -149,9 +161,10 @@ export default async function PretrainingAdminPage({ searchParams }: { searchPar
               })}
             </tbody>
           </table>
+          <Pagination {...pg} hrefFor={hrefFor} noun="candidates" />
         </div>
         <p className="text-[13px] text-muted">
-          Ticking someone who already submitted won&apos;t reset their work. Open a candidate to verify their documents or send them back with a note.
+          The top tick-box selects everyone on this page; use “Rows per page” to show more. Ticking someone who already submitted won&apos;t reset their work. Open a candidate to verify their documents or send them back with a note.
         </p>
       </ActionForm>
     </div>
