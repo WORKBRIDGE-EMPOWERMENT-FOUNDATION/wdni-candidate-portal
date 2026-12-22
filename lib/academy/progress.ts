@@ -18,10 +18,11 @@ export type ProgressRow = {
   checkpoint_submitted_at: string | null;
   reflection: string | null;
   reflection_submitted_at: string | null;
+  quiz_question_ids: string[] | null;
   quiz_answers: number[] | null;
   quiz_score: number | null;
   quiz_attempts: number;
-  quiz_safety_misses: number[] | null;
+  quiz_safety_misses: string[] | null;
   quiz_submitted_at: string | null;
   hr_checkpoint_score: number | null;
   hr_reflection_score: number | null;
@@ -31,7 +32,7 @@ export type ProgressRow = {
 };
 
 export const PROGRESS_COLUMNS =
-  "shortlist_id, step, checkpoint, checkpoint_submitted_at, reflection, reflection_submitted_at, quiz_answers, quiz_score, quiz_attempts, quiz_safety_misses, quiz_submitted_at, hr_checkpoint_score, hr_reflection_score, hr_feedback, reviewed_at, updated_at";
+  "shortlist_id, step, checkpoint, checkpoint_submitted_at, reflection, reflection_submitted_at, quiz_question_ids, quiz_answers, quiz_score, quiz_attempts, quiz_safety_misses, quiz_submitted_at, hr_checkpoint_score, hr_reflection_score, hr_feedback, reviewed_at, updated_at";
 
 export function hasAccess(settings: AcademySettings, shortlistId: string) {
   if (settings.mode === "live") return true;

@@ -9,7 +9,7 @@ import {
 import { getAcademySettings } from "@/lib/academy/server";
 import { requireAdmin } from "@/lib/auth";
 import { formatDateTime } from "@/lib/constants";
-import { saveAcademySettings, togglePilot } from "./actions";
+import { answerQuestion, saveAcademySettings, togglePilot } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -39,14 +39,15 @@ function Dot({ on, warn, label }: { on: boolean; warn?: boolean; label: string }
 
 export default async function AdminAcademyPage({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
-  const tab = params.tab === "schedule" || params.tab === "content" ? params.tab : "learners";
+  const tab = ["schedule", "content", "questions"].includes(params.tab ?? "") ? params.tab! : "learners";
   const { supabase } = await requireAdmin();
 
-  const [settings, { data: learners }, { data: progress, error }, { data: completions }] = await Promise.all([
+  const [settings, { data: learners }, { data: progress, error }, { data: completions }, { count: openQuestions }] = await Promise.all([
     getAcademySettings(supabase),
     supabase.from("shortlist").select("id, full_name").eq("status", "approved").order("full_name"),
     supabase.from("academy_progress").select(PROGRESS_COLUMNS),
     supabase.from("academy_completion").select("shortlist_id, status"),
+    supabase.from("academy_questions").select("id", { count: "exact", head: true }).is("answered_at", null),
   ]);
 
   const mode = MODE_PILL[settings.mode];
@@ -84,11 +85,15 @@ export default async function AdminAcademyPage({ searchParams }: { searchParams:
         {[
           ["learners", "Learners"],
           ["schedule", "Schedule & access"],
+          ["questions", "Questions & feedback"],
           ["content", "Course content & answer key"],
         ].map(([k, l]) => (
           <Link key={k} href={href({ tab: k, q: undefined, filter: undefined, sort: undefined })} aria-current={tab === k ? "page" : undefined}
             className={`-mb-px whitespace-nowrap border-b-[3px] px-3 py-2.5 text-[15px] font-bold ${tab === k ? "border-brand text-ink" : "border-transparent text-muted hover:text-ink"}`}>
             {l}
+            {k === "questions" && (openQuestions ?? 0) > 0 && (
+              <span className="ml-1.5 rounded-full bg-accent px-1.5 text-[11px] font-extrabold text-navy-950">{openQuestions}</span>
+            )}
           </Link>
         ))}
       </nav>
@@ -197,6 +202,89 @@ export default async function AdminAcademyPage({ searchParams }: { searchParams:
               )}
             </section>
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ---------- Questions & feedback ----------
+  if (tab === "questions") {
+    const [{ data: questions }, { data: feedback }] = await Promise.all([
+      supabase.from("academy_questions").select("id, shortlist_id, step, question, answer, answered_at, answered_by, created_at, shortlist(full_name)")
+        .order("created_at", { ascending: false }).limit(300),
+      supabase.from("academy_feedback").select("shortlist_id, step, rating, comment, updated_at, shortlist(full_name)").order("updated_at", { ascending: false }),
+    ]);
+    type Q = { id: number; shortlist_id: string; step: StepKey; question: string; answer: string | null; answered_at: string | null; answered_by: string | null; created_at: string; shortlist: { full_name: string } | { full_name: string }[] | null };
+    type F = { shortlist_id: string; step: StepKey; rating: number; comment: string | null; updated_at: string; shortlist: { full_name: string } | { full_name: string }[] | null };
+    const nameOf = (x: Q | F) => (Array.isArray(x.shortlist) ? x.shortlist[0]?.full_name : x.shortlist?.full_name) ?? "Learner";
+    const qs = (questions ?? []) as Q[];
+    const open = qs.filter((q) => !q.answered_at).reverse(); // oldest first
+    const answered = qs.filter((q) => q.answered_at).slice(0, 30);
+    const fb = (feedback ?? []) as F[];
+    const FACES = ["😞", "😕", "😐", "🙂", "😃"];
+
+    return (
+      <div className="space-y-6">
+        {header}
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+          <section className="space-y-3">
+            <h2 className="text-xl">Waiting for an answer ({open.length})</h2>
+            {open.length === 0 && <p className="panel px-5 py-6 text-[15px] text-muted">No open questions. 🎉</p>}
+            {open.map((q) => (
+              <div key={q.id} className="panel p-5">
+                <p className="text-[13px] text-muted">
+                  <Link href={`/admin/academy/${q.shortlist_id}`} className="font-bold text-brand-dark hover:underline">{nameOf(q)}</Link>
+                  {" · "}{STEP_LONG[q.step] ?? q.step}{" · "}{formatDateTime(q.created_at)}
+                </p>
+                <p className="mt-2 whitespace-pre-line text-[15px]">{q.question}</p>
+                <ActionForm action={answerQuestion.bind(null, q.id)} submitLabel="Send answer" buttonClassName="btn-primary" className="mt-3 space-y-2">
+                  <textarea name="answer" rows={3} className="input" placeholder="Your answer (the learner sees it on that chapter)" aria-label="Answer" />
+                </ActionForm>
+              </div>
+            ))}
+            {answered.length > 0 && (
+              <details className="panel p-5">
+                <summary className="cursor-pointer font-bold">Recently answered ({answered.length})</summary>
+                <ul className="mt-3 divide-y divide-line">
+                  {answered.map((q) => (
+                    <li key={q.id} className="py-3 text-[14px]">
+                      <p className="text-muted"><strong className="text-ink">{nameOf(q)}</strong> · {STEP_LONG[q.step] ?? q.step}</p>
+                      <p className="mt-1">{q.question}</p>
+                      <p className="mt-1 border-l-4 border-brand pl-3 text-muted">{q.answer} <span className="text-[12px]">({q.answered_by})</span></p>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </section>
+
+          <section className="space-y-3">
+            <h2 className="text-xl">Was this chapter helpful?</h2>
+            <div className="panel divide-y divide-line">
+              {STEP_KEYS.filter((k) => k.startsWith("ch")).map((k) => {
+                const list = fb.filter((f) => f.step === k);
+                const avg = list.length ? list.reduce((a, f) => a + f.rating, 0) / list.length : 0;
+                return (
+                  <div key={k} className="flex items-center justify-between gap-3 px-4 py-3">
+                    <span className="text-[14px] font-semibold">{STEP_LONG[k]}</span>
+                    <span className="text-[14px]">
+                      {list.length ? <>{FACES[Math.round(avg) - 1]} <strong>{avg.toFixed(1)}</strong><span className="text-muted"> / 5 · {list.length}</span></> : <span className="text-muted">No ratings</span>}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            <h3 className="pt-2 font-extrabold">Comments</h3>
+            {fb.filter((f) => f.comment).length === 0 && <p className="text-[14px] text-muted">No comments yet.</p>}
+            <ul className="space-y-2">
+              {fb.filter((f) => f.comment).slice(0, 30).map((f) => (
+                <li key={`${f.shortlist_id}-${f.step}`} className="panel p-3 text-[14px]">
+                  <p className="text-muted">{FACES[f.rating - 1]} {nameOf(f)} · {STEP_LONG[f.step] ?? f.step}</p>
+                  <p className="mt-1">{f.comment}</p>
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
       </div>
     );
@@ -459,10 +547,11 @@ function ContentTab() {
               <p><strong>Reflection:</strong> {c.reflection}</p>
             </div>
             <div>
-              <h3 className="font-extrabold">Quiz and answer key</h3>
+              <h3 className="font-extrabold">Question bank and answer key</h3>
+              <p className="text-[13px] text-muted">Learners get 5 of these 10 per attempt (up to 2 safety questions), in a random order. 1–5 are from the guide; 6–10 were added.</p>
               <ol className="mt-2 space-y-3">
                 {c.quiz.map((q, i) => {
-                  const key = ANSWERS[c.key][i];
+                  const key = ANSWERS[q.id];
                   return (
                     <li key={i} className="rounded-lg border border-line p-3 text-[14px]">
                       <p className="font-bold">

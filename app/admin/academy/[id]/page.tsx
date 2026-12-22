@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/ActionForm";
 import { CHAPTERS, FINAL, ORIENTATION, type Field, type StepKey } from "@/lib/academy/content";
 import { computeScore, PROGRESS_COLUMNS, type ProgressRow } from "@/lib/academy/progress";
+import { questionText } from "@/lib/academy/answers";
 import { requireAdmin } from "@/lib/auth";
 import { formatDateTime } from "@/lib/constants";
 import { reviewStep, setCompletion } from "../actions";
@@ -115,7 +116,7 @@ export default async function AcademyLearnerPage({ params }: { params: Promise<{
                     {r.quiz_submitted_at ? `${r.quiz_score}/5 latest` : "not taken"}
                     {tries.length > 1 && <span className="text-muted"> · attempts: {tries.join(", ")}</span>}
                     {r.quiz_safety_misses?.length ? (
-                      <span className="ml-2 font-bold text-orange-700">⚠ Safety question {r.quiz_safety_misses.join(", ")} wrong</span>
+                      <span className="mt-1 block font-semibold text-orange-700">⚠ Safety question wrong: {r.quiz_safety_misses.map(questionText).join(" · ")}</span>
                     ) : null}
                   </p>
                   <h3 className="mt-4 text-[15px] font-extrabold">{c.checkpoint.title} {r.checkpoint_submitted_at ? <span className="text-brand-dark">✓</span> : <span className="text-muted">(draft)</span>}</h3>
@@ -157,6 +158,9 @@ export default async function AcademyLearnerPage({ params }: { params: Promise<{
           </p>
         </div>
 
+        {completion?.status === "completed" && (
+          <Link href={`/admin/academy/${id}/certificate`} className="btn-secondary w-full">View certificate</Link>
+        )}
         <ActionForm action={setCompletion.bind(null, id)} submitLabel="Save decision" className="panel space-y-3 p-5">
           <h2 className="text-lg">Completion</h2>
           {completion && (

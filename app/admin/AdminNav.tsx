@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-export type Badges = { review: number; pretraining: number };
+export type Badges = { review: number; pretraining: number; academy: number };
 
 type Item = { href: string; label: string; badge?: keyof Badges; match: (p: string) => boolean };
 const GROUPS: { title?: string; items: Item[] }[] = [
@@ -19,7 +19,7 @@ const GROUPS: { title?: string; items: Item[] }[] = [
   {
     title: "Learning",
     items: [
-      { href: "/admin/academy", label: "Academy", match: (p) => p.startsWith("/admin/academy") },
+      { href: "/admin/academy", label: "Academy", badge: "academy", match: (p) => p.startsWith("/admin/academy") },
       { href: "/admin/sessions", label: "Sessions", match: (p) => p.startsWith("/admin/sessions") },
     ],
   },

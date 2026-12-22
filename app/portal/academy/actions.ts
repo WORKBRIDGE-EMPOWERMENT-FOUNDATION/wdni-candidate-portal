@@ -88,13 +88,16 @@ export async function submitQuiz(step: StepKey, _prev: QuizState, formData: Form
   if ("error" in who) return { error: who.error };
   if (!isChapterKey(step)) return { error: "This step has no quiz." };
 
+  const ids: string[] = [];
   const picked: number[] = [];
   for (let i = 0; i < 5; i++) {
     const v = String(formData.get(`q${i}`) ?? "");
     if (!/^[0-2]$/.test(v)) return { error: `Choose an answer for question ${i + 1}.` };
     picked.push(Number(v));
+    ids.push(String(formData.get(`qid${i}`) ?? ""));
   }
-  const result = markQuiz(step, picked);
+  const result = markQuiz(step, ids, picked);
+  if (!result) return { error: "This quiz has changed. Reload the page and try again." };
 
   const service = createAdminClient();
   const { data: existing } = await service
@@ -110,6 +113,7 @@ export async function submitQuiz(step: StepKey, _prev: QuizState, formData: Form
       {
         shortlist_id: who.shortlistId,
         step,
+        quiz_question_ids: ids,
         quiz_answers: picked,
         quiz_score: result.score,
         quiz_attempts: (existing?.quiz_attempts ?? 0) + 1,
@@ -121,6 +125,7 @@ export async function submitQuiz(step: StepKey, _prev: QuizState, formData: Form
     service.from("academy_quiz_attempts").insert({
       shortlist_id: who.shortlistId,
       step,
+      question_ids: ids,
       answers: picked,
       score: result.score,
       safety_misses: result.safetyMisses,
@@ -130,4 +135,41 @@ export async function submitQuiz(step: StepKey, _prev: QuizState, formData: Form
 
   revalidate(step);
   return { result, picked };
+}
+
+/** "Was this chapter helpful?" One rating per learner per step; saving again updates it. */
+export async function saveFeedback(step: StepKey, _prev: SaveState, formData: FormData): Promise<SaveState> {
+  const who = await learnerFor(step);
+  if ("error" in who) return { error: who.error };
+  const rating = Number(formData.get("rating"));
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) return { error: "Choose a rating from 1 to 5." };
+  const comment = String(formData.get("comment") ?? "").trim().slice(0, 1000) || null;
+  const { error } = await createAdminClient()
+    .from("academy_feedback")
+    .upsert({ shortlist_id: who.shortlistId, step, rating, comment, updated_at: new Date().toISOString() }, { onConflict: "shortlist_id,step" });
+  if (error) return { error: "Not saved. Please try again." };
+  revalidatePath(`/portal/academy/${step}`);
+  revalidatePath("/admin/academy");
+  return { ok: "Thank you for your feedback!" };
+}
+
+/** "Ask the team": a question about this chapter, answered by HR in the console. */
+export async function askQuestion(step: StepKey, _prev: SaveState, formData: FormData): Promise<SaveState> {
+  const who = await learnerFor(step);
+  if ("error" in who) return { error: who.error };
+  const question = String(formData.get("question") ?? "").trim();
+  if (question.length < 5) return { error: "Please write your question." };
+  if (question.length > 1000) return { error: "Please keep your question under 1,000 characters." };
+  const service = createAdminClient();
+  const { count } = await service
+    .from("academy_questions")
+    .select("id", { count: "exact", head: true })
+    .eq("shortlist_id", who.shortlistId)
+    .is("answered_at", null);
+  if ((count ?? 0) >= 5) return { error: "You have 5 questions waiting for an answer. Please wait for the team to reply." };
+  const { error } = await service.from("academy_questions").insert({ shortlist_id: who.shortlistId, step, question });
+  if (error) return { error: "Not sent. Please try again." };
+  revalidatePath(`/portal/academy/${step}`);
+  revalidatePath("/admin/academy");
+  return { ok: "Question sent. The answer will appear here, usually within 3 working days." };
 }

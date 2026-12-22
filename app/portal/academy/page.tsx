@@ -8,6 +8,15 @@ import { getLearner } from "@/lib/academy/server";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Academy | WDNI candidate portal" };
 
+const BADGES: { step: StepKey; icon: string; label: string }[] = [
+  { step: "ch1", icon: "🧭", label: "Professional mindset" },
+  { step: "ch2", icon: "📱", label: "Digital & AI" },
+  { step: "ch3", icon: "🚌", label: "Transport operations" },
+  { step: "ch4", icon: "💰", label: "Money smart" },
+  { step: "ch5", icon: "🛡️", label: "Safety & professionalism" },
+  { step: "final", icon: "🏁", label: "Readiness blueprint" },
+];
+
 const STATUS_CHIP: Record<StepStatus, { label: string; cls: string }> = {
   locked: { label: "Locked", cls: "bg-mist text-muted" },
   not_started: { label: "Start", cls: "bg-accent text-navy-950" },
@@ -88,6 +97,7 @@ export default async function AcademyPage() {
                 Your completion recognises your participation and readiness learning. We will keep you updated on the planned
                 professional training through official channels.
               </p>
+              <Link href="/portal/academy/certificate" className="btn-primary mt-3">View your certificate</Link>
             </div>
           )}
           {completion?.status === "support" && (
@@ -101,6 +111,23 @@ export default async function AcademyPage() {
               The start date hasn&apos;t been announced yet. You can read through what&apos;s coming below.
             </p>
           )}
+
+          <section className="mt-8" aria-label="Your badges">
+            <h2 className="text-xl">Your badges</h2>
+            <ul className="mt-3 grid grid-cols-3 gap-3 sm:grid-cols-6">
+              {BADGES.map((b) => {
+                const earned = statuses.find((x) => x.k === b.step)?.s === "done";
+                return (
+                  <li key={b.step} title={earned ? `Earned: ${b.label}` : `Finish ${b.label} to earn this badge`}
+                    className={`flex flex-col items-center gap-1 rounded-xl border p-3 text-center ${earned ? "border-accent-dark bg-accent-soft" : "border-line bg-white"}`}>
+                    <span aria-hidden className={`grid h-12 w-12 place-items-center rounded-full text-2xl ${earned ? "bg-accent" : "bg-mist grayscale opacity-50"}`}>{b.icon}</span>
+                    <span className={`text-[12px] font-bold leading-tight ${earned ? "text-ink" : "text-muted"}`}>{b.label}</span>
+                    <span className="sr-only">{earned ? "earned" : "not earned yet"}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
 
           <h2 className="mt-8 text-xl">Your 6-week journey</h2>
           <ol className="mt-4 space-y-3">

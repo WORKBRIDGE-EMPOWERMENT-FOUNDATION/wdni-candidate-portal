@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { newCertificateNo } from "@/lib/academy/certificate";
 import { isStepKey } from "@/lib/academy/content";
 import { requireAdmin } from "@/lib/auth";
 import type { FormState } from "../actions";
@@ -80,11 +81,27 @@ export async function setCompletion(shortlistId: string, _prev: FormState, formD
     return { ok: "Completion decision cleared." };
   }
   if (!["completed", "support"].includes(status)) return { error: "Choose Completed or Support needed." };
+  // Completed learners get a certificate number (kept if they already had one).
+  const { data: current } = await supabase.from("academy_completion").select("certificate_no").eq("shortlist_id", shortlistId).maybeSingle();
+  const certificate_no = status === "completed" ? (current?.certificate_no ?? newCertificateNo()) : (current?.certificate_no ?? null);
   const { error } = await supabase.from("academy_completion").upsert(
-    { shortlist_id: shortlistId, status, note, decided_at: new Date().toISOString(), decided_by: user.email },
+    { shortlist_id: shortlistId, status, note, certificate_no, decided_at: new Date().toISOString(), decided_by: user.email },
     { onConflict: "shortlist_id" },
   );
   if (error) return { error: error.message };
   refresh(shortlistId);
-  return { ok: status === "completed" ? "Marked as completed." : "Marked as needing support. They'll see your note." };
+  return { ok: status === "completed" ? `Marked as completed. Certificate ${certificate_no} is now in their portal.` : "Marked as needing support. They'll see your note." };
+}
+
+export async function answerQuestion(id: number, _prev: FormState, formData: FormData): Promise<FormState> {
+  const { supabase, user } = await requireAdmin();
+  const answer = String(formData.get("answer") ?? "").trim();
+  if (!answer) return { error: "Write an answer first." };
+  const { error } = await supabase
+    .from("academy_questions")
+    .update({ answer: answer.slice(0, 3000), answered_at: new Date().toISOString(), answered_by: user.email })
+    .eq("id", id);
+  if (error) return { error: error.message };
+  refresh();
+  return { ok: "Answer sent. The learner sees it on that chapter." };
 }

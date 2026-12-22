@@ -19,11 +19,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const { supabase, user } = await requireAdmin();
 
   // Little counters in the menu: files waiting for review, pre-training submissions to check.
-  const [{ count: review }, { count: pretraining }] = await Promise.all([
+  const [{ count: review }, { count: pretraining }, { count: questions }] = await Promise.all([
     supabase.from("shortlist").select("id", { count: "exact", head: true }).eq("status", "submitted"),
     supabase.from("pretraining_requests").select("shortlist_id", { count: "exact", head: true }).eq("status", "submitted"),
+    supabase.from("academy_questions").select("id", { count: "exact", head: true }).is("answered_at", null),
   ]);
-  const badges: Badges = { review: review ?? 0, pretraining: pretraining ?? 0 };
+  const badges: Badges = { review: review ?? 0, pretraining: pretraining ?? 0, academy: questions ?? 0 };
 
   const brand = (
     <Link href="/admin" className="flex items-center gap-3">
@@ -37,7 +38,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   return (
     <div className="min-h-screen">
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col overflow-y-auto bg-navy-900 px-3 py-5 text-white lg:flex">
+      <aside className="no-print fixed inset-y-0 left-0 z-20 hidden w-64 flex-col overflow-y-auto bg-navy-900 px-3 py-5 text-white lg:flex">
         <div className="mb-8 px-2">{brand}</div>
         <AdminSideNav badges={badges} />
         <div className="mt-auto space-y-3 border-t border-white/10 px-2 pt-4">
@@ -50,7 +51,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       </aside>
 
       <div className="lg:pl-64">
-        <header className="bg-navy-900 text-white lg:hidden">
+        <header className="no-print bg-navy-900 text-white lg:hidden">
           <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6">
             {brand}
             <SignOut />

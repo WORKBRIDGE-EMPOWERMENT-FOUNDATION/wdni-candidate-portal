@@ -14,9 +14,14 @@ import {
   type StepKey,
 } from "@/lib/academy/content";
 import { computeScore, formatDay, isUnlocked, unlockDate, type ProgressRow } from "@/lib/academy/progress";
+import { pickQuiz } from "@/lib/academy/answers";
 import { getLearner } from "@/lib/academy/server";
 import { formatSessionDate } from "@/lib/sessions";
+import { PRACTICE_BY_CHAPTER } from "@/lib/academy/practice";
+import { AskTeam, ChapterFeedback } from "../ChapterExtras";
+import { BudgetPractice, ScenarioPractice } from "../Practice";
 import { Quiz } from "../Quiz";
+import { ReadAloud } from "../ReadAloud";
 import { StepForm } from "../StepForm";
 
 export const dynamic = "force-dynamic";
@@ -168,15 +173,27 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
 
   // ---------- Chapters 1–5 ----------
   const c = chapterByKey(step)!;
-  const { data: recordings } = await supabase
-    .from("class_sessions")
-    .select("id, title, held_on")
-    .eq("academy_step", step)
-    .eq("published", true)
-    .order("held_on", { ascending: false });
+  const [{ data: recordings }, { data: feedback }, { data: myQuestions }] = await Promise.all([
+    supabase
+      .from("class_sessions")
+      .select("id, title, held_on")
+      .eq("academy_step", step)
+      .eq("published", true)
+      .order("held_on", { ascending: false }),
+    supabase.from("academy_feedback").select("rating, comment").eq("step", step).maybeSingle(),
+    supabase.from("academy_questions").select("id, question, answer, created_at").eq("step", step).order("created_at"),
+  ]);
+  const practice = PRACTICE_BY_CHAPTER[step];
+  const readText = [
+    `Chapter ${c.week}. ${c.title}.`,
+    `By the end of this chapter you will ${c.outcome.charAt(0).toLowerCase() + c.outcome.slice(1)}`,
+    ...c.sections.flatMap((sec) => [sec.heading + ".", ...sec.body]),
+    `Think it through. ${c.scenario}`,
+  ];
 
   const parts = [
     { id: "learn", label: "Learn", done: true },
+    ...(practice ? [{ id: "practice", label: "Practise", done: false }] : []),
     { id: "quiz", label: "Quiz", done: Boolean(row?.quiz_submitted_at) },
     { id: "blueprint", label: "Blueprint", done: Boolean(row?.checkpoint_submitted_at) },
     { id: "reflection", label: "Reflect", done: Boolean(row?.reflection_submitted_at) },
@@ -202,6 +219,7 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
         </nav>
 
         <section id="learn" className="scroll-mt-16 pt-6">
+          <div className="mb-5"><ReadAloud paragraphs={readText} /></div>
           {c.sections.map((s) => (
             <div key={s.heading} className="mb-6">
               <h2 className="text-xl">{s.heading}</h2>
@@ -236,13 +254,23 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
           <p className="mt-4 text-[13px] text-muted">Extra practice: {c.resource}</p>
         </section>
 
+        {practice && (
+          <section id="practice" className="scroll-mt-16 pt-10">
+            <h2 className="text-2xl">{practice === "budget" ? "Practice: budget and payments" : practice.title}</h2>
+            <p className="mt-1 text-[13px] font-semibold text-muted">Just for practice: nothing here is saved or scored.</p>
+            <div className="mt-4">
+              {practice === "budget" ? <BudgetPractice /> : <ScenarioPractice practice={practice} />}
+            </div>
+          </section>
+        )}
+
         <section id="quiz" className="scroll-mt-16 pt-10">
           <h2 className="text-2xl">Knowledge check</h2>
-          <p className="mt-1 text-[15px] text-muted">Five questions. You&apos;ll see the right answers and why straight away.</p>
+          <p className="mt-1 text-[15px] text-muted">Five questions from a bank of ten. You&apos;ll see the right answers and why straight away, and each retake gives you a new mix.</p>
           <div className="panel mt-4 p-5 sm:p-6">
             <Quiz
               step={step}
-              questions={c.quiz}
+              questions={pickQuiz(c.key)}
               latest={row?.quiz_submitted_at ? { score: row.quiz_score ?? 0, attempts: row.quiz_attempts, safetyMisses: row.quiz_safety_misses?.length ?? 0 } : null}
             />
           </div>
@@ -265,6 +293,14 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
             <StepForm step={step} part="reflection" fields={fieldsFor(step, "reflection")}
               initial={row?.reflection ? { text: row.reflection } : {}} submitted={Boolean(row?.reflection_submitted_at)}
               submitLabel="Submit reflection" />
+          </div>
+        </section>
+
+        <section id="help" className="scroll-mt-16 pt-10">
+          <h2 className="text-2xl">Questions and feedback</h2>
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            <div className="panel p-5"><AskTeam step={step} questions={myQuestions ?? []} /></div>
+            <div className="panel p-5"><ChapterFeedback step={step} rating={feedback?.rating ?? null} comment={feedback?.comment ?? null} /></div>
           </div>
         </section>
 
