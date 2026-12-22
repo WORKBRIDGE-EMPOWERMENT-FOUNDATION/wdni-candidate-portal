@@ -96,7 +96,7 @@ export default async function CandidateFilePage() {
             <span>
               <strong>Pre-training documents</strong>{" "}
               <span className="text-muted">
-                {pre.status === "verified" ? "✓ Verified" : pre.status === "submitted" ? "Submitted, being reviewed"
+                {pre.status === "verified" ? "Verified" : pre.status === "submitted" ? "Submitted, being reviewed"
                   : pre.status === "needs_changes" ? "The team asked for an update" : "Requested: please complete them"}
               </span>
             </span>

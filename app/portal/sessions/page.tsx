@@ -1,3 +1,4 @@
+import { Icon } from "@/components/Icon";
 import Link from "next/link";
 import { PortalShell } from "@/components/PortalShell";
 import { academyVisible } from "@/lib/academy/server";
@@ -91,7 +92,7 @@ export default async function SessionsPage() {
                       <p className="mt-2 line-clamp-2 text-[15px] leading-relaxed text-muted">{s.summary}</p>
                     )}
                     <p className="mt-3 flex flex-wrap gap-2 text-[13px] font-bold text-brand-dark">
-                      {s.recording_url && <span className="rounded-full bg-brand-50 px-3 py-1">▶ Recording</span>}
+                      {s.recording_url && <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-3 py-1"><Icon name="play_circle" />Recording</span>}
                       {hasSlides && <span className="rounded-full bg-brand-50 px-3 py-1">Slides</span>}
                     </p>
                   </Link>

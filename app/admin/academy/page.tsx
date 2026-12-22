@@ -1,3 +1,4 @@
+import { Icon } from "@/components/Icon";
 import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
 import { paginate, Pagination } from "@/components/Pagination";
@@ -222,7 +223,6 @@ export default async function AdminAcademyPage({ searchParams }: { searchParams:
     const open = qs.filter((q) => !q.answered_at).reverse(); // oldest first
     const answered = qs.filter((q) => q.answered_at).slice(0, 30);
     const fb = (feedback ?? []) as F[];
-    const FACES = ["😞", "😕", "😐", "🙂", "😃"];
 
     return (
       <div className="space-y-6">
@@ -230,7 +230,7 @@ export default async function AdminAcademyPage({ searchParams }: { searchParams:
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
           <section className="space-y-3">
             <h2 className="text-xl">Waiting for an answer ({open.length})</h2>
-            {open.length === 0 && <p className="panel px-5 py-6 text-[15px] text-muted">No open questions. 🎉</p>}
+            {open.length === 0 && <p className="panel flex items-center gap-2 px-5 py-6 text-[15px] text-muted"><Icon name="checkCircle" className="h-5 w-5 text-brand" />No open questions. You&apos;re all caught up.</p>}
             {open.map((q) => (
               <div key={q.id} className="panel p-5">
                 <p className="text-[13px] text-muted">
@@ -269,7 +269,7 @@ export default async function AdminAcademyPage({ searchParams }: { searchParams:
                   <div key={k} className="flex items-center justify-between gap-3 px-4 py-3">
                     <span className="text-[14px] font-semibold">{STEP_LONG[k]}</span>
                     <span className="text-[14px]">
-                      {list.length ? <>{FACES[Math.round(avg) - 1]} <strong>{avg.toFixed(1)}</strong><span className="text-muted"> / 5 · {list.length}</span></> : <span className="text-muted">No ratings</span>}
+                      {list.length ? <span className="inline-flex items-center gap-1"><Icon name="star" filled className="h-4 w-4 text-accent-dark" /><strong>{avg.toFixed(1)}</strong><span className="text-muted"> / 5 · {list.length} rating{list.length === 1 ? "" : "s"}</span></span> : <span className="text-muted">No ratings</span>}
                     </span>
                   </div>
                 );
@@ -280,7 +280,10 @@ export default async function AdminAcademyPage({ searchParams }: { searchParams:
             <ul className="space-y-2">
               {fb.filter((f) => f.comment).slice(0, 30).map((f) => (
                 <li key={`${f.shortlist_id}-${f.step}`} className="panel p-3 text-[14px]">
-                  <p className="text-muted">{FACES[f.rating - 1]} {nameOf(f)} · {STEP_LONG[f.step] ?? f.step}</p>
+                  <p className="flex flex-wrap items-center gap-2 text-muted">
+                    <span className="inline-flex" aria-label={`${f.rating} out of 5`}>{[1, 2, 3, 4, 5].map((n) => <Icon key={n} name="star" filled={n <= f.rating} className={`h-3.5 w-3.5 ${n <= f.rating ? "text-accent-dark" : "text-line"}`} />)}</span>
+                    {nameOf(f)} · {STEP_LONG[f.step] ?? f.step}
+                  </p>
                   <p className="mt-1">{f.comment}</p>
                 </li>
               ))}
@@ -405,7 +408,7 @@ export default async function AdminAcademyPage({ searchParams }: { searchParams:
           })}
           {missingStep && (
             <Link href={href({ filter: undefined })} className="rounded-full border border-brand bg-brand-50 px-3.5 py-1.5 text-[14px] font-bold text-brand-dark">
-              {activeFilter.label} ✕
+              <span className="inline-flex items-center gap-1">{activeFilter.label}<Icon name="x" className="h-3.5 w-3.5" label="Clear filter" /></span>
             </Link>
           )}
         </div>
@@ -465,7 +468,7 @@ export default async function AdminAcademyPage({ searchParams }: { searchParams:
                   {STEP_KEYS.map((k) => {
                     const r = p.by.get(k);
                     if (k === "orientation" || k === "final") {
-                      return <td key={k} className="px-2 py-2.5 text-center">{r?.checkpoint_submitted_at ? <span className="font-bold text-brand-dark">✓</span> : <span className="text-line">●</span>}</td>;
+                      return <td key={k} className="px-2 py-2.5 text-center">{r?.checkpoint_submitted_at ? <Icon name="checkCircle" className="h-4 w-4 text-brand" label="Done" /> : <Icon name="circle" className="h-4 w-4 text-line" label="Not done" />}</td>;
                     }
                     return (
                       <td key={k} className="px-2 py-2.5 text-center">
@@ -483,14 +486,14 @@ export default async function AdminAcademyPage({ searchParams }: { searchParams:
                     {p.completion === "completed" ? <span className="rounded-full bg-brand-50 px-2.5 py-1 text-[12px] font-bold text-brand-dark">Completed</span>
                       : p.completion === "support" ? <span className="rounded-full bg-orange-50 px-2.5 py-1 text-[12px] font-bold text-orange-800">Support</span>
                       : p.score.meetsStandard ? <Link href={`/admin/academy/${p.id}`} className="rounded-full bg-accent px-2.5 py-1 text-[12px] font-bold text-navy-950">Confirm →</Link>
-                      : p.score.safetyOpen.length ? <span className="text-[12px] font-bold text-orange-700">⚠ Safety</span>
+                      : p.score.safetyOpen.length ? <span className="inline-flex items-center gap-1 text-[12px] font-bold text-orange-700"><Icon name="alert" className="h-3.5 w-3.5" />Safety</span>
                       : <span className="text-[12px] text-muted">{p.rows.length ? "In progress" : "Not started"}</span>}
                   </td>
                   {settings.mode === "pilot" && (
                     <td className="px-3 py-2.5">
                       <form action={togglePilot.bind(null, p.id)}>
                         <button className={`rounded-full px-2.5 py-1 text-[12px] font-bold ${p.enrolled ? "bg-brand text-white" : "border border-line text-muted hover:border-brand hover:text-ink"}`}>
-                          {p.enrolled ? "✓ Pilot" : "+ Add"}
+                          {p.enrolled ? <span className="inline-flex items-center gap-1"><Icon name="check" className="h-3.5 w-3.5" />Pilot</span> : "+ Add"}
                         </button>
                       </form>
                     </td>
@@ -562,7 +565,7 @@ function ContentTab() {
                       <ul className="mt-1.5 space-y-0.5">
                         {q.options.map((o, j) => (
                           <li key={j} className={j === key.answer ? "font-bold text-brand-dark" : "text-muted"}>
-                            {j === key.answer ? "✓" : "  "} {LETTERS[j]}. {o}
+                            {j === key.answer ? <Icon name="check" className="mr-1 h-3.5 w-3.5 align-[-2px]" label="Correct answer" /> : <span className="mr-1 inline-block w-3.5" />}{LETTERS[j]}. {o}
                           </li>
                         ))}
                       </ul>

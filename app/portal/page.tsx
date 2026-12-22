@@ -1,3 +1,4 @@
+import { Icon } from "@/components/Icon";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PortalShell } from "@/components/PortalShell";
@@ -107,7 +108,7 @@ export default async function PortalHome() {
       <main className="mx-auto max-w-5xl px-4 pb-12 pt-6 sm:px-6 lg:px-10 lg:pt-10">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-[28px] leading-tight sm:text-4xl">{greeting()}, {firstName}</h1>
-          <span className="rounded-full bg-brand-50 px-3 py-1 text-[13px] font-bold text-brand-dark">✓ Verified candidate</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-[13px] font-bold text-brand-dark"><Icon name="checkCircle" />Verified candidate</span>
         </div>
         <p className="mt-1 text-[15px] text-muted">Women Drive Nigeria Initiative · Pioneer 100</p>
 
@@ -134,7 +135,7 @@ export default async function PortalHome() {
               <p className="text-[12px] font-extrabold uppercase tracking-wider text-accent">Beyond the Wheel Academy</p>
               {completion?.status === "completed" ? (
                 <>
-                  <h2 className="mt-1 text-2xl">You&apos;ve completed the academy 🎉</h2>
+                  <h2 className="mt-1 flex items-center gap-2 text-2xl"><Icon name="award" className="h-7 w-7 text-accent" />You&apos;ve completed the academy</h2>
                   <p className="mt-1 text-[15px] text-white/80">We&apos;ll keep you updated on professional training through official channels.</p>
                 </>
               ) : next ? (
@@ -180,8 +181,9 @@ export default async function PortalHome() {
               <>
                 <p className="mt-3 font-display text-[17px] font-extrabold leading-snug">{latest.title}</p>
                 {latest.held_on && <p className="text-[14px] text-muted">{formatSessionDate(latest.held_on)}</p>}
-                <p className="mt-2 text-[13px] font-bold text-brand-dark">
-                  {[latest.recording_url && "▶ Recording", (latest.slides_path || latest.slides_url) && "Slides"].filter(Boolean).join(" · ")}
+                <p className="mt-2 flex flex-wrap gap-3 text-[13px] font-bold text-brand-dark">
+                  {latest.recording_url && <span className="inline-flex items-center gap-1"><Icon name="play_circle" />Recording</span>}
+                  {(latest.slides_path || latest.slides_url) && <span>Slides</span>}
                 </p>
                 <div className="mt-auto flex flex-wrap items-center gap-3 pt-4">
                   <Link href={`/portal/sessions/${latest.id}`} className="btn-primary">
@@ -214,7 +216,7 @@ export default async function PortalHome() {
             ) : (
               <>
                 <p className="mt-3 text-[15px]">
-                  <span className="font-bold text-brand-dark">✓ Approved.</span> Your candidate file has been verified by the WDNI team.
+                  <span className="inline-flex items-center gap-1 font-bold text-brand-dark"><Icon name="checkCircle" />Approved.</span> Your candidate file has been verified by the WDNI team.
                 </p>
                 {entry.review_note ? <p className="mt-2 whitespace-pre-line text-[15px] text-muted">{entry.review_note as string}</p> : null}
                 <Link href="/portal/file" className="btn-secondary mt-4">View my file</Link>
@@ -225,12 +227,12 @@ export default async function PortalHome() {
           {upcoming.length > 0 && (
             <section className="panel p-5 sm:p-6">
               <h2 className="text-lg">My file</h2>
-              <p className="mt-3 text-[15px]"><span className="font-bold text-brand-dark">✓ Approved.</span> Verified by the WDNI team.</p>
+              <p className="mt-3 text-[15px]"><span className="inline-flex items-center gap-1 font-bold text-brand-dark"><Icon name="checkCircle" />Approved.</span> Verified by the WDNI team.</p>
               {entry.review_note ? <p className="mt-2 whitespace-pre-line text-[15px] text-muted">{entry.review_note as string}</p> : null}
               <Link href="/portal/file" className="btn-secondary mt-4">View my file</Link>
               {pre && !preOpen && (
                 <p className="mt-3 text-[14px] text-muted">
-                  Pre-training documents: <strong className="text-ink">{pre.status === "verified" ? "✓ verified" : "submitted, being reviewed"}</strong>
+                  Pre-training documents: <strong className="text-ink">{pre.status === "verified" ? "verified" : "submitted, being reviewed"}</strong>
                 </p>
               )}
             </section>

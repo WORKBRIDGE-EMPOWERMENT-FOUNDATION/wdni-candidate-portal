@@ -1,3 +1,4 @@
+import { Icon } from "@/components/Icon";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/ActionForm";
@@ -17,7 +18,7 @@ function Answers({ fields, values }: { fields: Field[]; values: Record<string, s
       {fields.filter((f) => values[f.key]).map((f) => (
         <div key={f.key}>
           <dt className="text-[13px] font-bold text-muted">{f.label}</dt>
-          <dd className="whitespace-pre-line [overflow-wrap:anywhere]">{f.type === "check" ? "✓" : values[f.key]}</dd>
+          <dd className="whitespace-pre-line [overflow-wrap:anywhere]">{f.type === "check" ? <Icon name="check" className="h-4 w-4 text-brand" label="Ticked" /> : values[f.key]}</dd>
         </div>
       ))}
     </dl>
@@ -100,10 +101,10 @@ export default async function AcademyLearnerPage({ params }: { params: Promise<{
                 <span className="text-[13px] font-semibold text-muted">
                   {!r ? "Not started" : [
                     r.quiz_submitted_at ? `Quiz ${r.quiz_score}/5` : "No quiz",
-                    r.checkpoint_submitted_at ? "Blueprint ✓" : "No blueprint",
-                    r.reflection_submitted_at ? "Reflection ✓" : "No reflection",
+                    r.checkpoint_submitted_at ? "Blueprint done" : "No blueprint",
+                    r.reflection_submitted_at ? "Reflection done" : "No reflection",
                   ].join(" · ")}
-                  {r?.quiz_safety_misses?.length ? " · ⚠" : ""}
+                  {r?.quiz_safety_misses?.length ? <Icon name="alert" className="ml-1.5 h-4 w-4 align-[-3px] text-orange-600" label="Safety question wrong" /> : null}
                   {r?.reviewed_at ? " · reviewed" : ""}
                 </span>
               </summary>
@@ -116,12 +117,12 @@ export default async function AcademyLearnerPage({ params }: { params: Promise<{
                     {r.quiz_submitted_at ? `${r.quiz_score}/5 latest` : "not taken"}
                     {tries.length > 1 && <span className="text-muted"> · attempts: {tries.join(", ")}</span>}
                     {r.quiz_safety_misses?.length ? (
-                      <span className="mt-1 block font-semibold text-orange-700">⚠ Safety question wrong: {r.quiz_safety_misses.map(questionText).join(" · ")}</span>
+                      <span className="mt-1 flex items-start gap-1.5 font-semibold text-orange-700"><Icon name="alert" className="mt-0.5 h-4 w-4" />Safety question wrong: {r.quiz_safety_misses.map(questionText).join(" · ")}</span>
                     ) : null}
                   </p>
-                  <h3 className="mt-4 text-[15px] font-extrabold">{c.checkpoint.title} {r.checkpoint_submitted_at ? <span className="text-brand-dark">✓</span> : <span className="text-muted">(draft)</span>}</h3>
+                  <h3 className="mt-4 text-[15px] font-extrabold">{c.checkpoint.title} {r.checkpoint_submitted_at ? <Icon name="checkCircle" className="ml-1 h-4 w-4 align-[-3px] text-brand" label="Submitted" /> : <span className="text-muted">(draft)</span>}</h3>
                   <div className="mt-2"><Answers fields={c.checkpoint.fields} values={r.checkpoint} /></div>
-                  <h3 className="mt-4 text-[15px] font-extrabold">Reflection {r.reflection_submitted_at ? <span className="text-brand-dark">✓</span> : null}</h3>
+                  <h3 className="mt-4 text-[15px] font-extrabold">Reflection {r.reflection_submitted_at ? <Icon name="checkCircle" className="ml-1 h-4 w-4 align-[-3px] text-brand" label="Submitted" /> : null}</h3>
                   <p className="mt-1 text-[13px] text-muted">{c.reflection}</p>
                   <p className="mt-1 whitespace-pre-line text-[15px]">{r.reflection || <span className="text-muted">Not written yet.</span>}</p>
                   <ReviewForm id={id} step={c.key} row={r} />
@@ -150,7 +151,7 @@ export default async function AcademyLearnerPage({ params }: { params: Promise<{
               [score.gate.final, "Final blueprint + reflection"],
               [score.gate.safety, score.safetyOpen.length ? `Safety wrong in Ch ${score.safetyOpen.map((k) => k.slice(2)).join(", ")}` : "Safety questions correct"],
             ].map(([ok, label]) => (
-              <li key={String(label)} className={ok ? "" : "text-orange-800"}>{ok ? "✓" : "○"} {label}</li>
+              <li key={String(label)} className={`flex items-center gap-2 ${ok ? "" : "text-orange-800"}`}><Icon name={ok ? "checkCircle" : "circle"} className={`h-4 w-4 ${ok ? "text-brand" : ""}`} />{label}</li>
             ))}
           </ul>
           <p className={`mt-3 text-[14px] font-bold ${score.meetsStandard ? "text-brand-dark" : "text-muted"}`}>

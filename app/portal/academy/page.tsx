@@ -1,3 +1,4 @@
+import { Icon, type IconName } from "@/components/Icon";
 import Link from "next/link";
 import { PortalShell } from "@/components/PortalShell";
 import { CONTACT_EMAIL } from "@/lib/constants";
@@ -8,20 +9,20 @@ import { getLearner } from "@/lib/academy/server";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Academy | WDNI candidate portal" };
 
-const BADGES: { step: StepKey; icon: string; label: string }[] = [
-  { step: "ch1", icon: "🧭", label: "Professional mindset" },
-  { step: "ch2", icon: "📱", label: "Digital & AI" },
-  { step: "ch3", icon: "🚌", label: "Transport operations" },
-  { step: "ch4", icon: "💰", label: "Money smart" },
-  { step: "ch5", icon: "🛡️", label: "Safety & professionalism" },
-  { step: "final", icon: "🏁", label: "Readiness blueprint" },
+const BADGES: { step: StepKey; icon: IconName; label: string }[] = [
+  { step: "ch1", icon: "compass", label: "Professional mindset" },
+  { step: "ch2", icon: "smartphone", label: "Digital & AI" },
+  { step: "ch3", icon: "bus", label: "Transport operations" },
+  { step: "ch4", icon: "wallet", label: "Money smart" },
+  { step: "ch5", icon: "shield", label: "Safety & professionalism" },
+  { step: "final", icon: "flag", label: "Readiness blueprint" },
 ];
 
 const STATUS_CHIP: Record<StepStatus, { label: string; cls: string }> = {
   locked: { label: "Locked", cls: "bg-mist text-muted" },
   not_started: { label: "Start", cls: "bg-accent text-navy-950" },
   in_progress: { label: "In progress", cls: "bg-accent-soft text-navy-950" },
-  done: { label: "✓ Done", cls: "bg-brand-50 text-brand-dark" },
+  done: { label: "Done", cls: "bg-brand-50 text-brand-dark" },
 };
 
 function stepMeta(step: StepKey) {
@@ -125,7 +126,7 @@ export default async function AcademyPage() {
                 return (
                   <li key={b.step} title={earned ? `Earned: ${b.label}` : `Finish ${b.label} to earn this badge`}
                     className={`flex flex-col items-center gap-1 rounded-xl border p-3 text-center ${earned ? "border-accent-dark bg-accent-soft" : "border-line bg-white"}`}>
-                    <span aria-hidden className={`grid h-12 w-12 place-items-center rounded-full text-2xl ${earned ? "bg-accent" : "bg-mist grayscale opacity-50"}`}>{b.icon}</span>
+                    <span aria-hidden className={`grid h-12 w-12 place-items-center rounded-full ${earned ? "bg-accent text-navy-950" : "bg-mist text-muted/60"}`}><Icon name={b.icon} className="h-6 w-6" /></span>
                     <span className={`text-[12px] font-bold leading-tight ${earned ? "text-ink" : "text-muted"}`}>{b.label}</span>
                     <span className="sr-only">{earned ? "earned" : "not earned yet"}</span>
                   </li>
@@ -145,15 +146,16 @@ export default async function AcademyPage() {
               const inner = (
                 <div className="flex items-start gap-4">
                   <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[13px] font-extrabold ${s === "done" ? "bg-brand text-white" : s === "locked" ? "bg-mist text-muted" : "bg-navy-900 text-white"}`}>
-                    {s === "done" ? "✓" : k === "orientation" ? "0" : k === "final" ? "6" : k.slice(2)}
+                    {s === "done" ? <Icon name="check" className="h-4 w-4" label="Done" /> : s === "locked" ? <Icon name="lock" className="h-4 w-4" label="Locked" /> : k === "orientation" ? "0" : k === "final" ? "6" : k.slice(2)}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-[13px] font-bold uppercase tracking-wide text-muted">{meta.week}</p>
-                      <span className={`rounded-full px-3 py-0.5 text-[13px] font-bold ${chip.cls}`}>
+                      <span className={`inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[13px] font-bold ${chip.cls}`}>
+                        {s === "locked" && <Icon name="lock" className="h-3.5 w-3.5" />}
                         {s === "locked"
-                          ? !access.open && access.reason === "previous" ? "🔒 Locked" : opens ? `Opens ${formatDay(opens)}` : "Coming soon"
-                          : chip.label}
+                          ? !access.open && access.reason === "previous" ? "Locked" : opens ? `Opens ${formatDay(opens)}` : "Coming soon"
+                          : s === "done" ? <span className="inline-flex items-center gap-1"><Icon name="check" className="h-3.5 w-3.5" />Done</span> : chip.label}
                       </span>
                     </div>
                     <p className="mt-0.5 font-display text-[17px] font-extrabold leading-snug">{meta.title}</p>
@@ -164,11 +166,11 @@ export default async function AcademyPage() {
                     {isChapter && s !== "locked" && (
                       <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] font-semibold text-muted">
                         <span className={row?.quiz_submitted_at ? "text-brand-dark" : ""}>
-                          {row?.quiz_submitted_at ? `✓ Quiz ${row.quiz_score}/5` : "○ Quiz"}
+                          <Icon name={row?.quiz_submitted_at ? "checkCircle" : "circle"} className="mr-1 h-3.5 w-3.5 align-[-2px]" />{row?.quiz_submitted_at ? `Quiz ${row.quiz_score}/5` : "Quiz"}
                         </span>
-                        <span className={row?.checkpoint_submitted_at ? "text-brand-dark" : ""}>{row?.checkpoint_submitted_at ? "✓" : "○"} Blueprint</span>
-                        <span className={row?.reflection_submitted_at ? "text-brand-dark" : ""}>{row?.reflection_submitted_at ? "✓" : "○"} Reflection</span>
-                        {row?.hr_feedback && <span className="text-accent-dark">● Feedback from the team</span>}
+                        <span className={row?.checkpoint_submitted_at ? "text-brand-dark" : ""}><Icon name={row?.checkpoint_submitted_at ? "checkCircle" : "circle"} className="mr-1 h-3.5 w-3.5 align-[-2px]" /> Blueprint</span>
+                        <span className={row?.reflection_submitted_at ? "text-brand-dark" : ""}><Icon name={row?.reflection_submitted_at ? "checkCircle" : "circle"} className="mr-1 h-3.5 w-3.5 align-[-2px]" /> Reflection</span>
+                        {row?.hr_feedback && <span className="inline-flex items-center gap-1 text-accent-dark"><Icon name="alert" className="h-3.5 w-3.5" />Feedback from the team</span>}
                       </p>
                     )}
                   </div>
@@ -219,7 +221,7 @@ export default async function AcademyPage() {
                   [score.gate.score, `Reach 70% overall (now ${score.total}%)`],
                 ].map(([ok, label]) => (
                   <li key={String(label)} className="flex gap-2">
-                    <span className={ok ? "text-brand-dark" : "text-muted"}>{ok ? "✓" : "○"}</span>
+                    <Icon name={ok ? "checkCircle" : "circle"} className={`mt-0.5 h-4 w-4 ${ok ? "text-brand" : "text-line"}`} label={ok ? "Done" : "Not yet"} />
                     <span>{label}</span>
                   </li>
                 ))}

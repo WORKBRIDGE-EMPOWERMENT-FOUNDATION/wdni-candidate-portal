@@ -1,3 +1,4 @@
+import { Icon } from "@/components/Icon";
 import Link from "next/link";
 import { PortalShell } from "@/components/PortalShell";
 import { academyVisible } from "@/lib/academy/server";
@@ -63,7 +64,7 @@ export default async function PretrainingPage() {
             )}
             {req.status === "verified" && (
               <div className="mt-6 rounded-lg bg-navy-900 px-5 py-4 text-[15px] text-white">
-                <p className="font-bold">✓ Verified</p>
+                <p className="flex items-center gap-1.5 font-bold"><Icon name="checkCircle" />Verified</p>
                 <p className="mt-1 text-white/80">Your pre-training documents have been checked. Watch your email for training details.</p>
               </div>
             )}
@@ -94,8 +95,11 @@ export default async function PretrainingPage() {
                     <h2 className="text-[15px]">Documents</h2>
                     <ul className="mt-3 space-y-1 text-[15px]">
                       {PRETRAINING_DOCUMENTS.map((d) => (
-                        <li key={d.type}>
-                          {documents.some((x) => x.doc_type === d.type) ? "✓" : "○"} {d.label}
+                        <li key={d.type} className="flex items-center gap-2">
+                          {documents.some((x) => x.doc_type === d.type)
+                            ? <Icon name="checkCircle" className="h-4 w-4 text-brand" label="Uploaded" />
+                            : <Icon name="circle" className="h-4 w-4 text-line" label="Not uploaded" />}
+                          {d.label}
                         </li>
                       ))}
                     </ul>

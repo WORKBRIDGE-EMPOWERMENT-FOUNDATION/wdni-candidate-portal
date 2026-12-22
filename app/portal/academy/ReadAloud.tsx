@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/Icon";
 import { useEffect, useRef, useState } from "react";
 
 /**
@@ -57,21 +58,21 @@ export function ReadAloud({ paragraphs }: { paragraphs: string[] }) {
     <div className="flex flex-wrap items-center gap-2 rounded-full border border-line bg-white px-2 py-1.5 text-[14px] font-bold" role="group" aria-label="Listen to this lesson">
       {state === "idle" && (
         <button type="button" onClick={play} className="flex items-center gap-2 rounded-full px-3 py-1 text-brand-dark hover:bg-brand-50">
-          <span aria-hidden>🔊</span> Listen to this lesson
+          <Icon name="volume" className="h-5 w-5" /> Listen to this lesson
         </button>
       )}
       {state === "playing" && (
         <button type="button" onClick={() => { window.speechSynthesis.pause(); setState("paused"); }} className="rounded-full px-3 py-1 text-brand-dark hover:bg-brand-50">
-          ❚❚ Pause
+          <span className="inline-flex items-center gap-1.5"><Icon name="pause" />Pause</span>
         </button>
       )}
       {state === "paused" && (
         <button type="button" onClick={() => { window.speechSynthesis.resume(); setState("playing"); }} className="rounded-full px-3 py-1 text-brand-dark hover:bg-brand-50">
-          ▶ Resume
+          <span className="inline-flex items-center gap-1.5"><Icon name="play" />Resume</span>
         </button>
       )}
       {state !== "idle" && (
-        <button type="button" onClick={stop} className="rounded-full px-3 py-1 text-muted hover:bg-mist">■ Stop</button>
+        <button type="button" onClick={stop} className="rounded-full px-3 py-1 text-muted hover:bg-mist"><span className="inline-flex items-center gap-1.5"><Icon name="stop" />Stop</span></button>
       )}
       <label className="flex items-center gap-1 pr-2 text-[13px] font-semibold text-muted">
         Speed

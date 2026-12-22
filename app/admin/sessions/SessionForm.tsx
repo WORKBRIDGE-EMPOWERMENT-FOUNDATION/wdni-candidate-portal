@@ -84,7 +84,7 @@ export function SessionForm({ session }: { session: ClassSession | null }) {
           {recording && (
             <p className={`mt-1 text-[13px] font-semibold ${embed ? "text-brand-dark" : "text-orange-700"}`}>
               {embed
-                ? "✓ Will play inside the portal."
+                ? "Will play inside the portal."
                 : "Not a Fireflies/YouTube/Drive/Vimeo/Loom link, so candidates will get an “open in new tab” link instead."}
             </p>
           )}

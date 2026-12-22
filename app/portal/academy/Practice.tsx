@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/Icon";
 import { useMemo, useState } from "react";
 import { BUDGET_DEFAULTS, TICKETS, type Practice } from "@/lib/academy/practice";
 
@@ -51,7 +52,7 @@ export function ScenarioPractice({ practice }: { practice: Practice }) {
               </div>
               {chosen && (
                 <p role="status" className={`mt-3 text-[15px] ${chosen.correct ? "text-brand-dark" : "text-orange-900"}`}>
-                  <strong>{chosen.correct ? "✓ Good choice. " : "✗ Not quite. "}</strong>
+                  <strong className="inline-flex items-center gap-1"><Icon name={chosen.correct ? "check" : "x"} />{chosen.correct ? "Good choice." : "Not quite."}</strong>{" "}
                   {chosen.correct ? chosen.feedback : it.options.find((o) => o.correct)!.feedback}
                 </p>
               )}
@@ -99,7 +100,7 @@ export function BudgetPractice() {
               <input value={e.label} aria-label="Expense name" onChange={(ev) => setExpenses((xs) => xs.map((x, k) => (k === i ? { ...x, label: ev.target.value } : x)))} className="input flex-1" />
               <input inputMode="numeric" aria-label={`${e.label} amount`} value={e.amount.toLocaleString("en-NG")}
                 onChange={(ev) => setExpenses((xs) => xs.map((x, k) => (k === i ? { ...x, amount: num(ev.target.value) } : x)))} className="input w-32" />
-              <button type="button" aria-label={`Remove ${e.label}`} onClick={() => setExpenses((xs) => xs.filter((_, k) => k !== i))} className="px-2 text-muted hover:text-red-700">✕</button>
+              <button type="button" aria-label={`Remove ${e.label}`} onClick={() => setExpenses((xs) => xs.filter((_, k) => k !== i))} className="px-2 text-muted hover:text-red-700"><Icon name="x" /></button>
             </li>
           ))}
         </ul>
@@ -149,7 +150,7 @@ export function BudgetPractice() {
               </div>
               {checked && (
                 <p className={`mt-2 text-[14px] font-semibold ${(status[t.id] === "verified") === t.verified ? "text-brand-dark" : "text-orange-800"}`}>
-                  {(status[t.id] === "verified") === t.verified ? "✓ " : "✗ "}
+                  <Icon name={(status[t.id] === "verified") === t.verified ? "check" : "x"} className="mr-1 h-4 w-4 align-[-3px]" />
                   {t.verified ? "Verified: the money is confirmed in an official account." : "Pending: a screenshot alone isn't proof of payment."}
                 </p>
               )}

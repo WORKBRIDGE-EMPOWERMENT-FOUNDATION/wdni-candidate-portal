@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/Icon";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -57,7 +58,8 @@ export function Quiz({
                 {r.safety && <span className="ml-1 rounded bg-orange-100 px-1.5 py-0.5 text-[11px] font-bold uppercase text-orange-900">Safety</span>}
               </p>
               <p className={`mt-2 text-[15px] font-semibold ${r.correct ? "text-brand-dark" : "text-orange-800"}`}>
-                {r.correct ? "✓ Correct: " : `✗ You chose ${LETTERS[picked[i]]}. The answer is ${LETTERS[r.answer]}: `}
+                <Icon name={r.correct ? "check" : "x"} className="mr-1 h-4 w-4 align-[-3px]" />
+                {r.correct ? "Correct: " : `You chose ${LETTERS[picked[i]]}. The answer is ${LETTERS[r.answer]}: `}
                 {r.options[r.answer]}
               </p>
               <p className="mt-1 text-[15px] text-muted">{r.why}</p>

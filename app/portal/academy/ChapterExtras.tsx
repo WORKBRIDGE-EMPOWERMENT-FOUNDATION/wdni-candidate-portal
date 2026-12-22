@@ -1,12 +1,13 @@
 "use client";
 
+import { Icon } from "@/components/Icon";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Spinner } from "@/components/Spinner";
 import type { StepKey } from "@/lib/academy/content";
 import { askQuestion, saveFeedback, type SaveState } from "./actions";
 
-const FACES = ["😞", "😕", "😐", "🙂", "😃"];
+const LABELS = ["Not helpful", "A little helpful", "Helpful", "Very helpful", "Extremely helpful"];
 
 export function ChapterFeedback({ step, rating, comment }: { step: StepKey; rating: number | null; comment: string | null }) {
   const [state, action, pending] = useActionState<SaveState, FormData>(saveFeedback.bind(null, step), null);
@@ -19,15 +20,16 @@ export function ChapterFeedback({ step, rating, comment }: { step: StepKey; rati
     <form action={action} className="space-y-3">
       <fieldset>
         <legend className="font-bold">Was this chapter helpful?</legend>
-        <div className="mt-2 flex gap-2">
-          {FACES.map((f, i) => (
-            <label key={i} title={`${i + 1} of 5`}
-              className={`grid h-12 w-12 cursor-pointer place-items-center rounded-full border text-2xl transition-transform ${value === i + 1 ? "scale-110 border-brand bg-brand-50" : "border-line bg-white hover:scale-105"}`}>
+        <div className="mt-2 flex items-center gap-1">
+          {LABELS.map((l, i) => (
+            <label key={i} title={l}
+              className={`grid h-11 w-11 cursor-pointer place-items-center rounded-full transition-colors has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-brand/30 ${i < value ? "text-accent-dark" : "text-line hover:text-accent-dark/60"}`}>
               <input type="radio" name="rating" value={i + 1} checked={value === i + 1} onChange={() => setValue(i + 1)} className="sr-only" />
-              <span aria-hidden>{f}</span>
-              <span className="sr-only">{i + 1} out of 5</span>
+              <Icon name="star" filled={i < value} className="h-8 w-8" />
+              <span className="sr-only">{i + 1} out of 5: {l}</span>
             </label>
           ))}
+          {value > 0 && <span className="ml-2 text-[13px] font-semibold text-muted">{LABELS[value - 1]}</span>}
         </div>
       </fieldset>
       {value > 0 && (

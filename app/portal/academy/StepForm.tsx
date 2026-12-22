@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/Icon";
 import { useActionState, useEffect } from "react";
 import { toast } from "sonner";
 import { Spinner } from "@/components/Spinner";
@@ -94,7 +95,7 @@ export function StepForm({
         <button disabled={pending} className="btn-primary">
           {pending ? <Spinner label="Saving…" /> : submitted ? "Save changes" : submitLabel}
         </button>
-        {submitted && <span className="text-[13px] font-bold text-brand-dark">✓ Submitted</span>}
+        {submitted && <span className="inline-flex items-center gap-1 text-[13px] font-bold text-brand-dark"><Icon name="checkCircle" />Submitted</span>}
       </div>
     </form>
   );

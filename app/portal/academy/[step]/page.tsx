@@ -1,3 +1,4 @@
+import { Icon } from "@/components/Icon";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PortalShell } from "@/components/PortalShell";
@@ -37,7 +38,7 @@ function Feedback({ row }: { row: ProgressRow | undefined }) {
 }
 
 function PrivacyNote() {
-  return <p className="rounded-lg bg-mist px-4 py-3 text-[13px] text-muted">🔒 Only you and the WDNI team can see your answers. {COURSE.privacyRule}</p>;
+  return <p className="flex gap-2 rounded-lg bg-mist px-4 py-3 text-[13px] text-muted"><Icon name="lock" className="mt-0.5 h-4 w-4" /><span>Only you and the WDNI team can see your answers. {COURSE.privacyRule}</span></p>;
 }
 
 function StepNav({ step }: { step: StepKey }) {
@@ -67,7 +68,7 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
       <>
         <PortalShell approved academy>
         <main className="mx-auto max-w-xl px-6 py-20">
-          <p className="text-4xl" aria-hidden>🔒</p>
+          <span className="grid h-14 w-14 place-items-center rounded-full bg-mist text-muted"><Icon name="lock" className="h-7 w-7" /></span>
           <h1 className="mt-3 text-2xl">{stepTitle(step)} is locked</h1>
           {access.reason === "previous" ? (
             <>
@@ -146,7 +147,7 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
                       {c.checkpoint.fields.filter((f) => values[f.key]).map((f) => (
                         <div key={f.key}>
                           <dt className="text-[13px] font-bold text-muted">{f.label}</dt>
-                          <dd className="whitespace-pre-line">{f.type === "check" ? "✓ Done" : values[f.key]}</dd>
+                          <dd className="whitespace-pre-line">{f.type === "check" ? <span className="inline-flex items-center gap-1 text-brand-dark"><Icon name="check" />Done</span> : values[f.key]}</dd>
                         </div>
                       ))}
                     </dl>
@@ -227,7 +228,7 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
         <nav aria-label="This chapter" className="sticky top-0 z-10 -mx-4 mt-6 flex gap-2 overflow-x-auto border-b border-line bg-mist/95 px-4 py-2 backdrop-blur sm:mx-0 sm:rounded-full sm:border sm:bg-white sm:px-2">
           {parts.map((p, i) => (
             <a key={p.id} href={`#${p.id}`} className="whitespace-nowrap rounded-full px-3 py-1.5 text-[14px] font-bold text-muted hover:bg-brand-50 hover:text-brand-dark">
-              {i > 0 && p.done ? "✓ " : `${i + 1}. `}{p.label}
+              <span className="inline-flex items-center gap-1">{i > 0 && p.done ? <Icon name="check" className="h-3.5 w-3.5 text-brand" /> : `${i + 1}.`} {p.label}</span>
             </a>
           ))}
         </nav>
@@ -253,7 +254,7 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
               {(recordings ?? []).map((r) => (
                 <Link key={r.id} href={`/portal/sessions/${r.id}`} className="panel flex items-center justify-between gap-3 p-4 hover:border-brand">
                   <span>
-                    <span className="block font-bold">▶ {r.title}</span>
+                    <span className="flex items-center gap-1.5 font-bold"><Icon name="play_circle" className="h-5 w-5 text-brand" />{r.title}</span>
                     {r.held_on && <span className="text-[13px] text-muted">{formatSessionDate(r.held_on)}</span>}
                   </span>
                   <span className="text-sm font-bold text-brand-dark">Watch →</span>
