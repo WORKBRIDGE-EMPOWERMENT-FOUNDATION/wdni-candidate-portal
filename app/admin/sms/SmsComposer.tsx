@@ -28,16 +28,21 @@ export function SmsComposer({
   recipients,
   defaultBody,
   balance,
+  preselect,
 }: {
   recipients: SmsRecipient[];
   defaultBody: string;
   balance: { balance: number; currency: string } | null;
+  /** Shortlist ids to pre-select (e.g. "learners behind this week" from the Academy). */
+  preselect?: string[];
 }) {
   const router = useRouter();
   const [body, setBody] = useState(defaultBody);
-  const [statusFilter, setStatusFilter] = useState<CandidateStatus | "all">("shortlisted");
+  const [statusFilter, setStatusFilter] = useState<CandidateStatus | "all">(preselect?.length ? "all" : "shortlisted");
   const [skipAlreadySent, setSkipAlreadySent] = useState(true);
-  const [excluded, setExcluded] = useState<Set<string>>(new Set());
+  const [excluded, setExcluded] = useState<Set<string>>(() =>
+    preselect?.length ? new Set(recipients.filter((r) => !preselect.includes(r.id)).map((r) => r.id)) : new Set(),
+  );
 
   const [phase, setPhase] = useState<Phase>("edit");
   const [results, setResults] = useState<Record<string, SmsResult>>({});

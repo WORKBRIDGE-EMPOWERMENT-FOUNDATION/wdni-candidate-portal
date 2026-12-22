@@ -7,7 +7,9 @@ import { SmsComposer, type SmsRecipient } from "./SmsComposer";
 
 export const dynamic = "force-dynamic";
 
-export default async function SmsPage() {
+export default async function SmsPage({ searchParams }: { searchParams: Promise<{ ids?: string }> }) {
+  const { ids } = await searchParams;
+  const preselect = (ids ?? "").split(",").filter((x) => /^[0-9a-f-]{36}$/i.test(x));
   const { supabase } = await requireAdmin();
 
   const [{ data: rows }, { data: logs, error: logError }, balance] = await Promise.all([
@@ -60,7 +62,12 @@ export default async function SmsPage() {
         </p>
       )}
 
-      <SmsComposer
+      {preselect.length > 0 && (
+        <p className="rounded-lg border-l-4 border-brand bg-brand-50 px-5 py-3 text-[15px]">
+          {preselect.length} candidate{preselect.length === 1 ? "" : "s"} pre-selected from the Academy. Everyone else is unticked.
+        </p>
+      )}
+      <SmsComposer preselect={preselect}
         recipients={recipients}
         defaultBody={defaultInviteSms(process.env.NEXT_PUBLIC_SITE_URL ?? "")}
         balance={balance}

@@ -93,8 +93,19 @@ export default async function AcademyLearnerPage({ params }: { params: Promise<{
           const r = by.get(c.key);
           const tries = attemptsBy.get(c.key) ?? [];
           return (
-            <section key={c.key} className="panel p-5">
-              <h2 className="text-lg">Chapter {c.week}: {c.title}</h2>
+            <details key={c.key} open={Boolean(r)} className="panel p-5">
+              <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2">
+                <span className="text-lg font-extrabold">Chapter {c.week}: {c.title}</span>
+                <span className="text-[13px] font-semibold text-muted">
+                  {!r ? "Not started" : [
+                    r.quiz_submitted_at ? `Quiz ${r.quiz_score}/5` : "No quiz",
+                    r.checkpoint_submitted_at ? "Blueprint ✓" : "No blueprint",
+                    r.reflection_submitted_at ? "Reflection ✓" : "No reflection",
+                  ].join(" · ")}
+                  {r?.quiz_safety_misses?.length ? " · ⚠" : ""}
+                  {r?.reviewed_at ? " · reviewed" : ""}
+                </span>
+              </summary>
               {!r ? (
                 <p className="mt-2 text-[14px] text-muted">Not started.</p>
               ) : (
@@ -115,7 +126,7 @@ export default async function AcademyLearnerPage({ params }: { params: Promise<{
                   <ReviewForm id={id} step={c.key} row={r} />
                 </>
               )}
-            </section>
+            </details>
           );
         })}
 

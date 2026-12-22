@@ -6,7 +6,9 @@ import { MessageComposer, type Recipient } from "./MessageComposer";
 
 export const dynamic = "force-dynamic";
 
-export default async function MessagesPage() {
+export default async function MessagesPage({ searchParams }: { searchParams: Promise<{ ids?: string }> }) {
+  const { ids } = await searchParams;
+  const preselect = (ids ?? "").split(",").filter((x) => /^[0-9a-f-]{36}$/i.test(x));
   const { supabase, user } = await requireAdmin();
 
   const [{ data: rows }, { data: logs, error: logError }] = await Promise.all([
@@ -57,7 +59,12 @@ export default async function MessagesPage() {
         </p>
       )}
 
-      <MessageComposer
+      {preselect.length > 0 && (
+        <p className="rounded-lg border-l-4 border-brand bg-brand-50 px-5 py-3 text-[15px]">
+          {preselect.length} candidate{preselect.length === 1 ? "" : "s"} pre-selected from the Academy. Everyone else is unticked.
+        </p>
+      )}
+      <MessageComposer preselect={preselect}
         recipients={recipients}
         defaultSubject={DEFAULT_EMAIL_SUBJECT}
         defaultBody={defaultInviteEmail(process.env.NEXT_PUBLIC_SITE_URL ?? "")}
