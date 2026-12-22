@@ -60,7 +60,7 @@ export default async function PortalHome() {
   if (entry.status !== "approved") return <CandidateFilePage />;
 
   const id = shortlistId as string;
-  const [settings, { data: progress }, { data: completion }, { data: sessions }, { data: views }] = await Promise.all([
+  const [settings, { data: progress }, { data: completion }, { data: sessions }, { data: views }, { data: pre }] = await Promise.all([
     getAcademySettings(supabase),
     supabase.from("academy_progress").select(PROGRESS_COLUMNS).eq("shortlist_id", id),
     supabase.from("academy_completion").select("status").eq("shortlist_id", id).maybeSingle(),
@@ -71,7 +71,9 @@ export default async function PortalHome() {
       .order("held_on", { ascending: false, nullsFirst: false })
       .order("created_at", { ascending: false }),
     supabase.from("class_session_views").select("session_id").eq("shortlist_id", id),
+    supabase.from("pretraining_requests").select("status, due_date, note").eq("shortlist_id", id).maybeSingle(),
   ]);
+  const preOpen = pre && (pre.status === "requested" || pre.status === "needs_changes");
 
   const academy = hasAccess(settings, id);
   const rows = (progress ?? []) as ProgressRow[];
@@ -103,6 +105,23 @@ export default async function PortalHome() {
           <span className="rounded-full bg-brand-50 px-3 py-1 text-[13px] font-bold text-brand-dark">✓ Verified candidate</span>
         </div>
         <p className="mt-1 text-[15px] text-muted">Women Drive Nigeria Initiative · Pioneer 100</p>
+
+        {preOpen && (
+          <Link href="/portal/pretraining"
+            className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border-2 border-orange-400 bg-orange-50 p-5 hover:bg-orange-100 sm:p-6">
+            <div>
+              <p className="text-[12px] font-extrabold uppercase tracking-wider text-orange-800">Action needed</p>
+              <p className="mt-1 font-display text-xl font-extrabold">
+                {pre.status === "needs_changes" ? "Update your pre-training documents" : "Upload your pre-training documents"}
+              </p>
+              <p className="mt-1 text-[15px] text-orange-950">
+                Guarantor, health, emergency contact, bank details and four documents
+                {pre.due_date ? `, by ${formatSessionDate(pre.due_date)}` : ""}.
+              </p>
+            </div>
+            <span className="btn-primary">Open →</span>
+          </Link>
+        )}
 
         <div className="mt-6 grid gap-4 md:grid-cols-2">
           {academy && (
@@ -204,6 +223,11 @@ export default async function PortalHome() {
               <p className="mt-3 text-[15px]"><span className="font-bold text-brand-dark">✓ Approved.</span> Verified by the WDNI team.</p>
               {entry.review_note ? <p className="mt-2 whitespace-pre-line text-[15px] text-muted">{entry.review_note as string}</p> : null}
               <Link href="/portal/file" className="btn-secondary mt-4">View my file</Link>
+              {pre && !preOpen && (
+                <p className="mt-3 text-[14px] text-muted">
+                  Pre-training documents: <strong className="text-ink">{pre.status === "verified" ? "✓ verified" : "submitted, being reviewed"}</strong>
+                </p>
+              )}
             </section>
           )}
 

@@ -1,38 +1,66 @@
 import Link from "next/link";
 import { BrandMark } from "@/components/BrandMark";
 import { requireAdmin } from "@/lib/auth";
-import { AdminNav } from "./AdminNav";
+import { AdminSideNav, AdminTopNav, type Badges } from "./AdminNav";
 
 export const dynamic = "force-dynamic";
 
+function SignOut({ className = "" }: { className?: string }) {
+  return (
+    <form action="/auth/signout" method="post">
+      <button className={`rounded-full px-4 py-1.5 text-sm font-bold text-white/80 hover:bg-white/10 hover:text-white ${className}`}>
+        Sign out
+      </button>
+    </form>
+  );
+}
+
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  const { user } = await requireAdmin();
+  const { supabase, user } = await requireAdmin();
+
+  // Little counters in the menu: files waiting for review, pre-training submissions to check.
+  const [{ count: review }, { count: pretraining }] = await Promise.all([
+    supabase.from("shortlist").select("id", { count: "exact", head: true }).eq("status", "submitted"),
+    supabase.from("pretraining_requests").select("shortlist_id", { count: "exact", head: true }).eq("status", "submitted"),
+  ]);
+  const badges: Badges = { review: review ?? 0, pretraining: pretraining ?? 0 };
+
+  const brand = (
+    <Link href="/admin" className="flex items-center gap-3">
+      <BrandMark />
+      <span className="leading-tight">
+        <span className="block font-display text-[15px] font-bold text-white">WDNI HR console</span>
+        <span className="block text-xs text-white/60">Women Drive Nigeria Initiative</span>
+      </span>
+    </Link>
+  );
 
   return (
-    <>
-      <header className="bg-navy-900 text-white">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
-          <Link href="/admin" className="flex items-center gap-3">
-            <BrandMark />
-            <span className="leading-tight">
-              <span className="block font-display text-[15px] font-bold">WDNI HR console</span>
-              <span className="block text-xs text-white/60">Women Drive Nigeria Initiative</span>
-            </span>
-          </Link>
-          <div className="flex items-center gap-2">
-            <span className="hidden text-sm text-white/65 sm:inline">{user.email}</span>
-            <form action="/auth/signout" method="post">
-              <button className="rounded-full px-4 py-1.5 text-sm font-bold text-white/80 hover:bg-white/10 hover:text-white">
-                Sign out
-              </button>
-            </form>
+    <div className="min-h-screen">
+      <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col overflow-y-auto bg-navy-900 px-3 py-5 text-white lg:flex">
+        <div className="mb-8 px-2">{brand}</div>
+        <AdminSideNav badges={badges} />
+        <div className="mt-auto space-y-3 border-t border-white/10 px-2 pt-4">
+          <a href="/admin/export" className="flex w-full items-center justify-center rounded-full bg-brand px-4 py-2 text-sm font-extrabold text-white hover:bg-brand-dark">
+            Download Excel
+          </a>
+          <p className="truncate px-1 text-[13px] text-white/55" title={user.email ?? ""}>{user.email}</p>
+          <SignOut className="-ml-1" />
+        </div>
+      </aside>
+
+      <div className="lg:pl-64">
+        <header className="bg-navy-900 text-white lg:hidden">
+          <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6">
+            {brand}
+            <SignOut />
           </div>
-        </div>
-        <div className="border-t border-white/10">
-          <AdminNav />
-        </div>
-      </header>
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">{children}</main>
-    </>
+          <div className="border-t border-white/10">
+            <AdminTopNav badges={badges} />
+          </div>
+        </header>
+        <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10">{children}</main>
+      </div>
+    </div>
   );
 }

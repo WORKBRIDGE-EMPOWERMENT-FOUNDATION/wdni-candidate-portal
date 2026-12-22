@@ -1,311 +1,239 @@
 import Link from "next/link";
-import { StatusBadge } from "@/components/StatusBadge";
+import { computeScore, PROGRESS_COLUMNS, type ProgressRow } from "@/lib/academy/progress";
+import { getAcademySettings } from "@/lib/academy/server";
 import { requireAdmin } from "@/lib/auth";
 import { STATUSES, STATUS_LABELS, formatDateTime, one, type CandidateStatus } from "@/lib/constants";
-import { ACTIVE_DOCUMENTS } from "@/lib/form-config";
-import { PageSizeSelect } from "./PageSizeSelect";
+import { formatSessionDate } from "@/lib/sessions";
 
-const PAGE_SIZES = [10, 25, 50, 100] as const;
-const SORTS = ["name", "state", "status", "documents", "submitted", "updated"] as const;
-type SortKey = (typeof SORTS)[number];
-type Params = { status?: string; q?: string; page?: string; size?: string; sort?: string; dir?: string };
+export const dynamic = "force-dynamic";
 
-type Row = {
-  id: string;
-  full_name: string;
-  email: string | null;
-  phone: string | null;
-  cohort: string;
-  status: CandidateStatus;
-  updated_at: string;
-  submissions: { surname: string | null; first_name: string | null; state_of_residence: string | null; submitted_at: string | null } | null;
-  documents: { doc_type: string }[];
+const PIPELINE_COLORS: Record<CandidateStatus, string> = {
+  shortlisted: "bg-line",
+  in_progress: "bg-accent-light",
+  submitted: "bg-accent",
+  needs_changes: "bg-orange-400",
+  approved: "bg-brand",
+  rejected: "bg-muted",
 };
 
-export default async function AdminHome({
-  searchParams,
-}: {
-  searchParams: Promise<Params>;
-}) {
-  const params = await searchParams;
-  const { status, q } = params;
+function Stat({ label, value, sub, href }: { label: string; value: number | string; sub?: string; href?: string }) {
+  const body = (
+    <>
+      <p className="text-[13px] font-semibold text-muted">{label}</p>
+      <p className="mt-1 text-3xl font-extrabold tracking-tight">{value}</p>
+      {sub && <p className="mt-0.5 text-[13px] text-muted">{sub}</p>}
+    </>
+  );
+  return href ? (
+    <Link href={href} className="panel block p-4 transition-colors hover:border-brand sm:p-5">{body}</Link>
+  ) : (
+    <div className="panel p-4 sm:p-5">{body}</div>
+  );
+}
+
+function Card({ title, href, link, children }: { title: string; href: string; link: string; children: React.ReactNode }) {
+  return (
+    <section className="panel flex flex-col p-5">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-lg">{title}</h2>
+        <Link href={href} className="text-sm font-bold text-brand-dark hover:underline">{link} →</Link>
+      </div>
+      <div className="mt-3 flex-1">{children}</div>
+    </section>
+  );
+}
+
+export default async function OverviewPage() {
   const { supabase } = await requireAdmin();
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
 
-  const { data, error } = await supabase
-    .from("shortlist")
-    .select(
-      "id, full_name, email, phone, cohort, status, updated_at, submissions(surname, first_name, state_of_residence, submitted_at), documents(doc_type)",
-    )
-    .order("updated_at", { ascending: false });
+  const [
+    { data: people },
+    settings,
+    { data: progress },
+    { data: sessions },
+    { data: views },
+    { data: pre },
+    { count: emails },
+    { count: sms },
+  ] = await Promise.all([
+    supabase.from("shortlist").select("id, full_name, status, submissions(submitted_at)"),
+    getAcademySettings(supabase),
+    supabase.from("academy_progress").select(PROGRESS_COLUMNS),
+    supabase.from("class_sessions").select("id, title, held_on, published").order("held_on", { ascending: false, nullsFirst: false }),
+    supabase.from("class_session_views").select("session_id"),
+    supabase.from("pretraining_requests").select("status"),
+    supabase.from("email_log").select("id", { count: "exact", head: true }).eq("status", "sent").gte("created_at", weekAgo),
+    supabase.from("sms_log").select("id", { count: "exact", head: true }).eq("status", "sent").gte("created_at", weekAgo),
+  ]);
 
-  if (error) {
-    return <p className="rounded-md border-l-4 border-red-700 bg-red-50 p-4 text-sm text-red-900">Could not load candidates: {error.message}</p>;
-  }
+  const all = people ?? [];
+  const count = (s: CandidateStatus) => all.filter((p) => p.status === s).length;
+  const registered = count("submitted") + count("approved") + count("needs_changes");
+  const approved = all.filter((p) => p.status === "approved");
 
-  const rows: Row[] = (data ?? []).map((r) => ({ ...r, submissions: one(r.submissions), documents: r.documents ?? [] }));
+  const recent = all
+    .map((p) => ({ ...p, at: (one(p.submissions) as { submitted_at: string | null } | null)?.submitted_at ?? null }))
+    .filter((p) => p.at)
+    .sort((a, b) => (a.at! < b.at! ? 1 : -1))
+    .slice(0, 6);
 
-  const counts = Object.fromEntries(STATUSES.map((s) => [s, rows.filter((r) => r.status === s).length])) as Record<
-    CandidateStatus,
-    number
-  >;
+  // Academy
+  const rowsBy = new Map<string, ProgressRow[]>();
+  for (const r of (progress ?? []) as ProgressRow[]) rowsBy.set(r.shortlist_id, [...(rowsBy.get(r.shortlist_id) ?? []), r]);
+  const enrolled = settings.mode === "live" ? approved.length : settings.mode === "pilot" ? settings.pilot_ids.length : 0;
+  const learnersStarted = rowsBy.size;
+  const meeting = [...rowsBy.values()].filter((rows) => computeScore(rows).meetsStandard).length;
 
-  const activeStatus = STATUSES.includes(status as CandidateStatus) ? (status as CandidateStatus) : null;
-  const term = (q ?? "").trim().toLowerCase();
-  const filtered = rows.filter((r) => {
-    if (activeStatus && r.status !== activeStatus) return false;
-    if (!term) return true;
-    const sub = r.submissions;
-    return [r.full_name, r.email, r.phone, sub?.surname, sub?.first_name, sub?.state_of_residence]
-      .filter(Boolean)
-      .some((x) => String(x).toLowerCase().includes(term));
-  });
+  // Sessions
+  const published = (sessions ?? []).filter((s) => s.published);
+  const latest = published[0];
+  const latestOpens = latest ? (views ?? []).filter((v) => v.session_id === latest.id).length : 0;
 
-  // Documents every candidate must upload at this stage (licence is only needed by those who have one).
-  const coreDocs = ACTIVE_DOCUMENTS.filter((d) => d.type !== "education_certificate" && d.type !== "drivers_licence").map((d) => d.type);
-  const requiredDocs = coreDocs.length;
-  const docCount = (r: Row) => r.documents.filter((d) => coreDocs.includes(d.doc_type)).length;
-  const displayName = (r: Row) =>
-    r.submissions?.first_name && r.submissions?.surname ? `${r.submissions.first_name} ${r.submissions.surname}` : r.full_name;
+  // Pre-training
+  const preCount = (s: string) => (pre ?? []).filter((r) => r.status === s).length;
 
-  // ---------- Sorting ----------
-  const sort: SortKey = SORTS.includes(params.sort as SortKey) ? (params.sort as SortKey) : "updated";
-  const dir = params.dir === "asc" || params.dir === "desc" ? params.dir : sort === "name" || sort === "state" ? "asc" : "desc";
-  const sortValue = (r: Row): string | number => {
-    switch (sort) {
-      case "name": return displayName(r).toLowerCase();
-      case "state": return (r.submissions?.state_of_residence ?? "").toLowerCase() || "\uffff"; // blanks last
-      case "status": return STATUSES.indexOf(r.status);
-      case "documents": return docCount(r);
-      case "submitted": return r.submissions?.submitted_at ?? "";
-      case "updated": return r.updated_at;
-    }
-  };
-  const sorted = [...filtered].sort((a, b) => {
-    const x = sortValue(a), y = sortValue(b);
-    const c = x < y ? -1 : x > y ? 1 : displayName(a).localeCompare(displayName(b));
-    return dir === "asc" ? c : -c;
-  });
+  const attention = [
+    { n: count("submitted"), text: "candidate files waiting for your review", href: "/admin/candidates?status=submitted" },
+    { n: preCount("submitted"), text: "pre-training submissions to check", href: "/admin/pretraining?status=submitted" },
+    { n: (sessions ?? []).length - published.length, text: "draft sessions not yet shown to candidates", href: "/admin/sessions" },
+  ].filter((a) => a.n > 0);
 
-  // ---------- Pagination ----------
-  const size = PAGE_SIZES.includes(Number(params.size) as (typeof PAGE_SIZES)[number]) ? Number(params.size) : 25;
-  const pageCount = Math.max(1, Math.ceil(sorted.length / size));
-  const page = Math.min(Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1), pageCount);
-  const pageRows = sorted.slice((page - 1) * size, page * size);
-  const from = sorted.length ? (page - 1) * size + 1 : 0;
-  const to = Math.min(page * size, sorted.length);
-
-  /** Link to this page with some parameters changed. Defaults are left out to keep URLs short. */
-  const hrefWith = (change: Partial<Params>) => {
-    const next = { ...params, ...change };
-    const u = new URLSearchParams();
-    if (next.status) u.set("status", next.status);
-    if (next.q) u.set("q", next.q);
-    if (next.sort && next.sort !== "updated") u.set("sort", next.sort);
-    if (next.dir) u.set("dir", next.dir);
-    if (next.size && next.size !== "25") u.set("size", next.size);
-    if (next.page && next.page !== "1") u.set("page", next.page);
-    const qs = u.toString();
-    return qs ? `/admin?${qs}` : "/admin";
-  };
-  const sortHref = (key: SortKey) =>
-    hrefWith({ sort: key, dir: sort === key ? (dir === "asc" ? "desc" : "asc") : undefined, page: undefined });
-
-  // The pipeline reads left to right in the order a candidate moves through it.
-  const PIPELINE: CandidateStatus[] = ["shortlisted", "in_progress", "submitted", "needs_changes", "approved", "rejected"];
+  const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Africa/Lagos" });
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl">Candidates</h1>
-          <p className="mt-1 text-[15px] text-muted">
-            {rows.length} on the shortlist, {counts.submitted} waiting for review
-          </p>
+          <p className="text-[15px] font-semibold text-muted">{today}</p>
+          <h1 className="mt-1 text-3xl">Overview</h1>
         </div>
-        <Link href="/admin/shortlist" className="btn-primary">Add candidates</Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/admin/shortlist" className="btn-secondary">Add candidates</Link>
+          <a href="/admin/export" className="btn-primary lg:hidden">Download Excel</a>
+        </div>
       </div>
 
-      <nav aria-label="Filter by status" className="panel grid grid-cols-2 overflow-hidden sm:grid-cols-4 lg:grid-cols-7">
-        <PipelineCell label="Everyone" value={rows.length} href={hrefWith({ status: undefined, page: undefined })} active={!activeStatus} />
-        {PIPELINE.map((s) => (
-          <PipelineCell
-            key={s}
-            label={STATUS_LABELS[s]}
-            value={counts[s]}
-            href={hrefWith({ status: s, page: undefined })}
-            active={activeStatus === s}
-            highlight={s === "submitted" && counts.submitted > 0}
-          />
-        ))}
-      </nav>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="On the shortlist" value={all.length} href="/admin/candidates" />
+        <Stat label="Registered" value={registered} sub={`${all.length ? Math.round((registered / all.length) * 100) : 0}% of shortlist`} />
+        <Stat label="Approved" value={approved.length} href="/admin/candidates?status=approved" />
+        <Stat label="Not started" value={count("shortlisted")} href="/admin/candidates?status=shortlisted" />
+      </div>
 
-      <form className="flex max-w-lg gap-2" action="/admin" role="search">
-        {activeStatus && <input type="hidden" name="status" value={activeStatus} />}
-        {params.sort && <input type="hidden" name="sort" value={params.sort} />}
-        {params.dir && <input type="hidden" name="dir" value={params.dir} />}
-        {params.size && <input type="hidden" name="size" value={params.size} />}
-        <label htmlFor="q" className="sr-only">Search candidates</label>
-        <input id="q" name="q" defaultValue={q ?? ""} placeholder="Search by name, email, phone or state" className="input" />
-        <button className="btn-secondary">Search</button>
-      </form>
-
-      <div className="panel overflow-x-auto">
-        <table className="min-w-full text-[15px]">
-          <thead>
-            <tr className="border-b border-line text-left text-[13px] font-semibold text-muted">
-              <SortHeader label="Candidate" href={sortHref("name")} active={sort === "name"} dir={dir} />
-              <th scope="col" className="px-5 py-3">Contact</th>
-              <SortHeader label="State" href={sortHref("state")} active={sort === "state"} dir={dir} />
-              <SortHeader label="Status" href={sortHref("status")} active={sort === "status"} dir={dir} />
-              <SortHeader label="Documents" href={sortHref("documents")} active={sort === "documents"} dir={dir} />
-              <SortHeader label="Submitted" href={sortHref("submitted")} active={sort === "submitted"} dir={dir} />
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {pageRows.map((r) => {
-              const sub = r.submissions;
-              const name = displayName(r);
-              const initials = name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
-              return (
-                <tr key={r.id} className="group hover:bg-mist">
-                  <td className="px-5 py-3.5">
-                    <Link href={`/admin/candidates/${r.id}`} className="flex items-center gap-3">
-                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-50 text-[13px] font-bold text-brand">
-                        {initials}
-                      </span>
-                      <span>
-                        <span className="block font-bold group-hover:text-brand group-hover:underline">{name}</span>
-                        <span className="block text-[13px] text-muted">{r.cohort}</span>
-                      </span>
-                    </Link>
-                  </td>
-                  <td className="px-5 py-3.5 text-[14px] text-muted">
-                    <div>{r.email}</div>
-                    <div>{r.phone}</div>
-                  </td>
-                  <td className="px-5 py-3.5 text-muted">{sub?.state_of_residence ?? "Not given"}</td>
-                  <td className="px-5 py-3.5"><StatusBadge status={r.status} /></td>
-                  <td className="px-5 py-3.5">
-                    <DocMeter count={docCount(r)} required={requiredDocs} />
-                  </td>
-                  <td className="whitespace-nowrap px-5 py-3.5 text-[14px] text-muted">{formatDateTime(sub?.submitted_at) || "Not yet"}</td>
-                </tr>
-              );
-            })}
-            {filtered.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-5 py-14 text-center text-muted">
-                  {rows.length === 0 ? (
-                    <>
-                      No one is on the shortlist yet.{" "}
-                      <Link href="/admin/shortlist" className="font-semibold text-brand underline underline-offset-2">
-                        Add your first candidates
-                      </Link>
-                    </>
-                  ) : (
-                    "No candidates match this filter."
-                  )}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-        {sorted.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3 text-[14px] text-muted">
-            <div className="flex items-center gap-4">
-              <span>
-                Showing <strong className="text-ink">{from}–{to}</strong> of <strong className="text-ink">{sorted.length}</strong>
-              </span>
-              <PageSizeSelect value={size} options={[...PAGE_SIZES]} />
-            </div>
-            {pageCount > 1 && (
-              <nav aria-label="Pagination" className="flex items-center gap-1">
-                <PageLink href={hrefWith({ page: String(page - 1) })} disabled={page === 1} label="Previous page">‹ Prev</PageLink>
-                {pageList(page, pageCount).map((p, i) =>
-                  p === "…" ? (
-                    <span key={`gap${i}`} className="px-1.5">…</span>
-                  ) : (
-                    <PageLink key={p} href={hrefWith({ page: String(p) })} current={p === page} label={`Page ${p}`}>{p}</PageLink>
-                  ),
-                )}
-                <PageLink href={hrefWith({ page: String(page + 1) })} disabled={page === pageCount} label="Next page">Next ›</PageLink>
-              </nav>
-            )}
-          </div>
+      <section className={`rounded-xl p-5 ${attention.length ? "border-2 border-accent-dark bg-accent-soft" : "panel"}`}>
+        <h2 className="text-lg">Needs your attention</h2>
+        {attention.length ? (
+          <ul className="mt-3 space-y-2">
+            {attention.map((a) => (
+              <li key={a.href}>
+                <Link href={a.href} className="flex items-center gap-3 text-[15px] hover:underline">
+                  <span className="grid h-8 min-w-8 place-items-center rounded-full bg-navy-900 px-2 text-[14px] font-extrabold text-white">{a.n}</span>
+                  {a.text}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-[15px] text-muted">You&apos;re all caught up.</p>
         )}
+      </section>
+
+      <section className="panel p-5">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-lg">Registration pipeline</h2>
+          <Link href="/admin/candidates" className="text-sm font-bold text-brand-dark hover:underline">All candidates →</Link>
+        </div>
+        <div className="mt-4 flex h-4 overflow-hidden rounded-full bg-mist" role="img"
+          aria-label={STATUSES.map((s) => `${STATUS_LABELS[s]} ${count(s)}`).join(", ")}>
+          {STATUSES.map((s) => count(s) > 0 && (
+            <div key={s} className={PIPELINE_COLORS[s]} style={{ width: `${(count(s) / Math.max(1, all.length)) * 100}%` }} />
+          ))}
+        </div>
+        <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-[14px]">
+          {STATUSES.map((s) => (
+            <li key={s}>
+              <Link href={`/admin/candidates?status=${s}`} className="flex items-center gap-2 hover:underline">
+                <span className={`h-3 w-3 rounded-sm ${PIPELINE_COLORS[s]}`} />
+                {STATUS_LABELS[s]} <strong>{count(s)}</strong>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <Card title="Academy" href="/admin/academy" link="Open">
+          <p className="text-[14px] text-muted">
+            Mode: <strong className="text-ink">{settings.mode === "live" ? "Live" : settings.mode === "pilot" ? "Pilot" : "Off"}</strong>
+            {settings.start_date ? ` · starts ${formatSessionDate(settings.start_date)}` : ""}
+          </p>
+          <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
+            {[["Enrolled", enrolled], ["Started", learnersStarted], ["Meet standard", meeting]].map(([l, n]) => (
+              <div key={String(l)} className="rounded-lg bg-mist py-3">
+                <dd className="text-2xl font-extrabold">{n}</dd>
+                <dt className="text-[12px] font-semibold text-muted">{l}</dt>
+              </div>
+            ))}
+          </dl>
+        </Card>
+
+        <Card title="Sessions" href="/admin/sessions" link="Manage">
+          {latest ? (
+            <>
+              <p className="font-bold">{latest.title}</p>
+              {latest.held_on && <p className="text-[14px] text-muted">{formatSessionDate(latest.held_on)}</p>}
+              <p className="mt-3 text-[15px]">
+                Opened by <strong>{latestOpens}</strong> of {approved.length} approved candidates
+              </p>
+              <p className="mt-1 text-[13px] text-muted">{published.length} published session{published.length === 1 ? "" : "s"}</p>
+            </>
+          ) : (
+            <p className="text-[15px] text-muted">No published sessions yet.</p>
+          )}
+        </Card>
+
+        <Card title="Pre-training" href="/admin/pretraining" link="Open">
+          <dl className="grid grid-cols-3 gap-2 text-center">
+            {[["Requested", preCount("requested") + preCount("needs_changes")], ["To review", preCount("submitted")], ["Verified", preCount("verified")]].map(([l, n]) => (
+              <div key={String(l)} className="rounded-lg bg-mist py-3">
+                <dd className="text-2xl font-extrabold">{n}</dd>
+                <dt className="text-[12px] font-semibold text-muted">{l}</dt>
+              </div>
+            ))}
+          </dl>
+          {!(pre ?? []).length && <p className="mt-3 text-[13px] text-muted">Not requested from anyone yet.</p>}
+        </Card>
+
+        <Card title="Recently submitted" href="/admin/candidates?sort=submitted" link="All">
+          {recent.length ? (
+            <ul className="divide-y divide-line">
+              {recent.map((p) => (
+                <li key={p.id} className="flex items-center justify-between gap-3 py-2">
+                  <Link href={`/admin/candidates/${p.id}`} className="truncate font-semibold hover:underline">{p.full_name}</Link>
+                  <span className="shrink-0 text-[13px] text-muted">{formatDateTime(p.at)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[15px] text-muted">No submissions yet.</p>
+          )}
+        </Card>
+
+        <Card title="Messages this week" href="/admin/messages" link="Send">
+          <dl className="grid grid-cols-2 gap-2 text-center">
+            {[["Emails sent", emails ?? 0], ["SMS sent", sms ?? 0]].map(([l, n]) => (
+              <div key={String(l)} className="rounded-lg bg-mist py-3">
+                <dd className="text-2xl font-extrabold">{n}</dd>
+                <dt className="text-[12px] font-semibold text-muted">{l}</dt>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-3 text-[13px] text-muted">
+            <Link href="/admin/sms" className="font-bold text-brand-dark hover:underline">SMS candidates →</Link>
+          </p>
+        </Card>
       </div>
     </div>
-  );
-}
-
-/** 1 … 4 5 6 … 12 */
-function pageList(page: number, count: number): (number | "…")[] {
-  const keep = new Set([1, count, page - 1, page, page + 1].filter((p) => p >= 1 && p <= count));
-  const out: (number | "…")[] = [];
-  let prev = 0;
-  for (const p of [...keep].sort((a, b) => a - b)) {
-    if (p - prev > 1) out.push("…");
-    out.push(p);
-    prev = p;
-  }
-  return out;
-}
-
-function PageLink({
-  href, children, current, disabled, label,
-}: { href: string; children: React.ReactNode; current?: boolean; disabled?: boolean; label: string }) {
-  const base = "grid h-8 min-w-8 place-items-center rounded-md px-2 font-semibold";
-  if (disabled) return <span aria-disabled className={`${base} text-line`}>{children}</span>;
-  return (
-    <Link
-      href={href}
-      aria-label={label}
-      aria-current={current ? "page" : undefined}
-      className={`${base} ${current ? "bg-brand text-white" : "text-ink hover:bg-mist"}`}
-    >
-      {children}
-    </Link>
-  );
-}
-
-function SortHeader({ label, href, active, dir }: { label: string; href: string; active: boolean; dir: "asc" | "desc" }) {
-  return (
-    <th scope="col" className="px-5 py-3" aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"}>
-      <Link href={href} className={`inline-flex items-center gap-1 hover:text-ink ${active ? "text-ink" : ""}`}>
-        {label}
-        <span aria-hidden className={`text-[10px] ${active ? "" : "opacity-30"}`}>{active ? (dir === "asc" ? "▲" : "▼") : "▲▼"}</span>
-      </Link>
-    </th>
-  );
-}
-
-function PipelineCell({
-  label, value, href, active, highlight,
-}: { label: string; value: number; href: string; active: boolean; highlight?: boolean }) {
-  return (
-    <Link
-      href={href}
-      aria-current={active ? "true" : undefined}
-      className={`relative border-b border-r border-line px-4 py-4 last:border-r-0 lg:border-b-0 ${
-        active ? "bg-brand-50" : "hover:bg-mist"
-      }`}
-    >
-      {active && <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-brand" />}
-      <span className={`block text-[1.75rem] font-extrabold leading-none ${highlight ? "text-amber-700" : ""}`}>{value}</span>
-      <span className="mt-1.5 block text-[13px] font-semibold text-muted">{label}</span>
-    </Link>
-  );
-}
-
-function DocMeter({ count, required }: { count: number; required: number }) {
-  return (
-    <span className="flex items-center gap-2 text-[14px] text-muted">
-      <span className="flex gap-0.5" aria-hidden>
-        {Array.from({ length: required }).map((_, i) => (
-          <span key={i} className={`h-2 w-3 rounded-sm ${i < count ? "bg-brand" : "bg-line"}`} />
-        ))}
-      </span>
-      {count} of {required}
-    </span>
   );
 }

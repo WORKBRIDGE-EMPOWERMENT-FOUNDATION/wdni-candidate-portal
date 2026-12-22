@@ -66,6 +66,11 @@ export default async function CandidateFilePage() {
   if (lockedEmail) values.email = lockedEmail;
 
   const academy = await academyVisible(supabase, shortlistId as string, status);
+  const { data: pre } = await supabase
+    .from("pretraining_requests")
+    .select("status")
+    .eq("shortlist_id", shortlistId)
+    .maybeSingle();
   const editable = status == "shortlisted" || status === "in_progress" || status === "needs_changes";
   const firstName = values.first_name || (entry.full_name as string).split(" ")[0];
 
@@ -80,6 +85,24 @@ export default async function CandidateFilePage() {
           </div>
           <StatusBadge status={status} />
         </div>
+
+        {pre && (
+          <a href="/portal/pretraining"
+            className={`mb-8 flex flex-wrap items-center justify-between gap-3 rounded-lg px-5 py-4 text-[15px] ${
+              pre.status === "requested" || pre.status === "needs_changes"
+                ? "border-2 border-orange-400 bg-orange-50"
+                : "border border-line bg-white"
+            }`}>
+            <span>
+              <strong>Pre-training documents</strong>{" "}
+              <span className="text-muted">
+                {pre.status === "verified" ? "✓ Verified" : pre.status === "submitted" ? "Submitted, being reviewed"
+                  : pre.status === "needs_changes" ? "The team asked for an update" : "Requested: please complete them"}
+              </span>
+            </span>
+            <span className="font-bold text-brand-dark">Open →</span>
+          </a>
+        )}
 
         {status === "needs_changes" && entry.review_note && (
           <div role="alert" className="mb-8 rounded-lg border-l-4 border-orange-500 bg-orange-50 px-5 py-4 text-[15px] text-orange-950">

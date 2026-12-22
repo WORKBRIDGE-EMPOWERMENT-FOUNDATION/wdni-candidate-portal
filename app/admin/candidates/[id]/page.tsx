@@ -1,12 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ActionForm } from "@/components/ActionForm";
 import { ConfirmSubmit } from "@/components/ConfirmSubmit";
 import { StatusBadge } from "@/components/StatusBadge";
 import { SubmissionSummary } from "@/components/SubmissionSummary";
 import { requireAdmin } from "@/lib/auth";
 import { BUCKET, formatDateTime, one, type CandidateStatus } from "@/lib/constants";
 import { fromDbRow } from "@/lib/form-config";
+import { PRE_STATUS } from "@/lib/pretraining";
+import { formatSessionDate } from "@/lib/sessions";
 import { deleteCandidate } from "../../actions";
+import { requestPretraining, reviewPretraining } from "../../pretraining/actions";
 import { DecisionForm } from "./DecisionForm";
 
 export default async function CandidatePage({ params }: { params: Promise<{ id: string }> }) {
@@ -19,6 +23,12 @@ export default async function CandidatePage({ params }: { params: Promise<{ id: 
     .eq("id", id)
     .maybeSingle();
   if (!entry) notFound();
+
+  const { data: pre } = await supabase
+    .from("pretraining_requests")
+    .select("status, due_date, note, requested_at, requested_by, submitted_at, reviewed_at, reviewed_by")
+    .eq("shortlist_id", id)
+    .maybeSingle();
 
   const submission = one(entry.submissions) as Record<string, unknown> | null;
   const docs = (entry.documents ?? []) as { doc_type: string; storage_path: string; file_name: string | null }[];
@@ -42,7 +52,7 @@ export default async function CandidatePage({ params }: { params: Promise<{ id: 
 
   return (
     <div className="space-y-6">
-      <Link href="/admin" className="inline-flex text-sm font-semibold text-muted hover:text-ink hover:underline">
+      <Link href="/admin/candidates" className="inline-flex text-sm font-semibold text-muted hover:text-ink hover:underline">
         Back to all candidates
       </Link>
 
@@ -88,6 +98,51 @@ export default async function CandidatePage({ params }: { params: Promise<{ id: 
             status={status}
             note={(entry.review_note as string | null) ?? ""}
           />
+
+          <section id="pretraining" className="panel scroll-mt-6 space-y-3 p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-lg">Pre-training documents</h2>
+              <span className={`rounded-full px-2.5 py-1 text-[12px] font-bold ${PRE_STATUS[pre?.status ?? "none"].cls}`}>
+                {PRE_STATUS[pre?.status ?? "none"].label}
+              </span>
+            </div>
+            {!pre ? (
+              status === "approved" ? (
+                <ActionForm action={requestPretraining} submitLabel="Request from this candidate" buttonClassName="btn-secondary w-full" className="space-y-3">
+                  <input type="hidden" name="ids" value={id} />
+                  <p className="text-[13px] text-muted">Opens the pre-training page in their portal: guarantor, health, emergency contact, bank details and four documents.</p>
+                  <label className="block"><span className="field-label">Due date (optional)</span><input type="date" name="due_date" className="input mt-1" /></label>
+                  <label className="block"><span className="field-label">Note (optional)</span><textarea name="note" rows={2} className="input mt-1" /></label>
+                </ActionForm>
+              ) : (
+                <p className="text-[13px] text-muted">Available once the candidate is approved.</p>
+              )
+            ) : (
+              <>
+                <p className="text-[13px] text-muted">
+                  Requested {formatDateTime(pre.requested_at)}{pre.requested_by ? ` by ${pre.requested_by}` : ""}
+                  {pre.due_date ? `. Due ${formatSessionDate(pre.due_date)}` : ""}
+                  {pre.submitted_at ? `. Submitted ${formatDateTime(pre.submitted_at)}` : ""}
+                  {pre.reviewed_at ? `. Reviewed ${formatDateTime(pre.reviewed_at)} by ${pre.reviewed_by}` : ""}.
+                </p>
+                <p className="text-[13px] text-muted">Their answers and files appear in the file on the left (Guarantor, Health, Emergency contact, Bank, Documents).</p>
+                <ActionForm action={reviewPretraining.bind(null, id)} submitLabel="Save" buttonClassName="btn-secondary w-full" className="space-y-2">
+                  {[
+                    ["verified", "Verified", "Everything checks out"],
+                    ["needs_changes", "Ask for changes", "Reopens it with your note"],
+                    ["requested", "Reopen", "Let them edit again, no note"],
+                    ["cancel", "Withdraw request", "Hides the page from them"],
+                  ].map(([v, l, h]) => (
+                    <label key={v} className="flex cursor-pointer items-start gap-3 rounded-md border border-line px-3 py-2 has-[:checked]:border-brand has-[:checked]:bg-brand-50">
+                      <input type="radio" name="decision" value={v} defaultChecked={pre.status === v} className="mt-1 accent-brand" />
+                      <span><span className="block text-[15px] font-bold">{l}</span><span className="block text-[12px] text-muted">{h}</span></span>
+                    </label>
+                  ))}
+                  <textarea name="note" rows={2} defaultValue={pre.note ?? ""} className="input" placeholder="Note to the candidate" />
+                </ActionForm>
+              </>
+            )}
+          </section>
 
           <form action={deleteCandidate.bind(null, id)} className="rounded-lg border border-red-200 bg-white p-5">
             <h2 className="text-[15px] font-bold text-red-900">Remove from shortlist</h2>

@@ -404,7 +404,7 @@ function Check({ className }: { className?: string }) {
   );
 }
 
-function FieldInput({
+export function FieldInput({
   field: f,
   value,
   error,

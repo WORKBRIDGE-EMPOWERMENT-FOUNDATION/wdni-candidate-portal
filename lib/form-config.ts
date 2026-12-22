@@ -31,6 +31,13 @@ export type Section = { id: string; title: string; description?: string; fields:
  */
 export const COLLECT_FINAL_STAGE = process.env.NEXT_PUBLIC_COLLECT_FINAL_STAGE === "true";
 
+export const NIGERIAN_BANKS = [
+  "Access Bank", "Citibank", "Ecobank", "Fidelity Bank", "First Bank", "FCMB", "Globus Bank", "GTBank",
+  "Jaiz Bank", "Keystone Bank", "Kuda", "Lotus Bank", "Moniepoint", "OPay", "PalmPay", "Parallex Bank",
+  "Polaris Bank", "Providus Bank", "Stanbic IBTC", "Standard Chartered", "Sterling Bank", "SunTrust Bank",
+  "Titan Trust Bank", "Union Bank", "UBA", "Unity Bank", "VFD Microfinance Bank", "Wema Bank", "Zenith Bank", "Other",
+];
+
 export const NIGERIAN_STATES = [
   "Abia", "Adamawa", "Akwa Ibom", "Anambra", "Bauchi", "Bayelsa", "Benue", "Borno", "Cross River",
   "Delta", "Ebonyi", "Edo", "Ekiti", "Enugu", "FCT (Abuja)", "Gombe", "Imo", "Jigawa", "Kaduna",
@@ -163,6 +170,33 @@ export const SECTIONS: Section[] = [
         showIf: (v) => v.has_medical_condition === "yes" },
     ],
   },
+  {
+    id: "emergency",
+    title: "Emergency contact",
+    finalStage: true,
+    description: "Someone we can reach quickly if anything happens during training. It can be your next of kin or someone else.",
+    fields: [
+      { name: "ec_full_name", label: "Full name", type: "text", required: true },
+      { name: "ec_relationship", label: "Relationship to you", type: "text", required: true },
+      { name: "ec_phone", label: "Phone number", type: "tel", required: true, validate: ngPhone },
+      { name: "ec_alt_phone", label: "Alternative phone number", type: "tel", validate: ngPhone },
+      { name: "ec_address", label: "Address", type: "textarea", wide: true },
+    ],
+  },
+  {
+    id: "bank",
+    title: "Bank details for stipends",
+    finalStage: true,
+    description:
+      "Used only to pay any training stipend or allowance. The account must be in your own name. WDNI will never ask for your PIN, password, BVN or an OTP.",
+    fields: [
+      { name: "bank_name", label: "Bank", type: "select", required: true, options: NIGERIAN_BANKS },
+      { name: "bank_account_name", label: "Account name", type: "text", required: true,
+        help: "Exactly as it appears on your bank account." },
+      { name: "bank_account_number", label: "Account number (10 digits)", type: "text", required: true,
+        placeholder: "0123456789", validate: (x) => (/^\d{10}$/.test(x.replace(/\s/g, "")) ? null : "Enter the 10-digit account number.") },
+    ],
+  },
 ];
 
 export type DocSpec = {
@@ -187,6 +221,12 @@ export const DOCUMENTS: DocSpec[] = [
   { type: "medical_certificate", label: "Medical fitness certificate",
     help: "From a government or registered hospital, issued in the last 6 months.",
     required: () => true, accept: "image/jpeg,image/png,application/pdf", finalStage: true },
+  { type: "police_report", label: "Police character certificate",
+    help: "From the Nigeria Police Force, issued in the last 6 months. A scan or clear photo.",
+    required: () => true, accept: "image/jpeg,image/png,application/pdf", finalStage: true },
+  { type: "participation_agreement", label: "Signed participation agreement",
+    help: "Sign the WDNI participation agreement sent to you, then upload a scan or clear photo of every page.",
+    required: () => true, accept: "image/jpeg,image/png,application/pdf", finalStage: true },
   { type: "education_certificate", label: "Highest education certificate", help: "Optional.",
     required: () => false, accept: "image/jpeg,image/png,application/pdf" },
 ];
@@ -199,6 +239,11 @@ export const ACTIVE_SECTIONS = SECTIONS.filter((s) => COLLECT_FINAL_STAGE || !s.
 export const ACTIVE_FIELDS: Field[] = ACTIVE_SECTIONS.flatMap((s) => s.fields);
 export const ACTIVE_DOCUMENTS = DOCUMENTS.filter((d) => COLLECT_FINAL_STAGE || !d.finalStage);
 export const FIELD_NAMES = new Set(ACTIVE_FIELDS.map((f) => f.name));
+
+/** Pre-training stage: extra details and documents HR asks for before the real training starts. */
+export const PRETRAINING_SECTIONS = SECTIONS.filter((s) => s.finalStage);
+export const PRETRAINING_FIELDS: Field[] = PRETRAINING_SECTIONS.flatMap((s) => s.fields);
+export const PRETRAINING_DOCUMENTS = DOCUMENTS.filter((d) => d.finalStage);
 
 export const isVisible = (f: Field, v: Values) => !f.showIf || f.showIf(v);
 
@@ -231,9 +276,9 @@ export function missingDocuments(v: Values, uploaded: string[]): DocSpec[] {
 }
 
 /** Form values (strings) → database row. Hidden fields are cleared; final-stage columns are left alone while not collected. */
-export function toDbRow(v: Values): Record<string, string | number | boolean | null> {
+export function toDbRow(v: Values, fields: Field[] = ACTIVE_FIELDS): Record<string, string | number | boolean | null> {
   const row: Record<string, string | number | boolean | null> = {};
-  for (const f of ACTIVE_FIELDS) {
+  for (const f of fields) {
     const raw = (v[f.name] ?? "").trim();
     if (!raw || !isVisible(f, v)) {
       row[f.name] = null;

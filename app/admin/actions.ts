@@ -47,7 +47,7 @@ export async function addCandidate(_prev: FormState, formData: FormData): Promis
   });
   if (error) return { error: `Not added: ${duplicateMessage(error)}.` };
 
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   return { ok: `${parsed.full_name} added to the shortlist.` };
 }
 
@@ -124,7 +124,7 @@ export async function importCsv(_prev: FormState, formData: FormData): Promise<F
     else added++;
   }
 
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   return {
     ok: `${added} candidate${added === 1 ? "" : "s"} added.`,
     error: problems.length ? `${problems.length} row${problems.length === 1 ? "" : "s"} skipped:` : undefined,
@@ -151,7 +151,7 @@ export async function updateStatus(id: string, _prev: FormState, formData: FormD
   if (error) return { error: `Decision not saved: ${error.message}` };
 
   revalidatePath(`/admin/candidates/${id}`);
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   return { ok: `Decision saved: ${STATUS_LABELS[status]}` };
 }
 
@@ -167,6 +167,6 @@ export async function deleteCandidate(id: string) {
     redirect(`/admin/candidates/${id}`);
   }
   await setFlash("success", `${entry?.full_name ?? "Candidate"} removed from the shortlist`);
-  revalidatePath("/admin");
-  redirect("/admin");
+  revalidatePath("/admin", "layout");
+  redirect("/admin/candidates");
 }

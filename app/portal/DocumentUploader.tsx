@@ -16,12 +16,15 @@ export function DocumentUploader({
   userId,
   existing,
   onUploaded,
+  record = recordDocument,
 }: {
   spec: DocSpec;
   required: boolean;
   userId: string;
   existing: DocRecord | null;
   onUploaded: (doc: DocRecord) => void;
+  /** Server action that saves the uploaded file's record (defaults to the main candidate file). */
+  record?: typeof recordDocument;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -55,7 +58,7 @@ export function DocumentUploader({
         fail("Upload failed. Check your connection and try again.");
         return;
       }
-      const res = await recordDocument({
+      const res = await record({
         docType: spec.type,
         path,
         fileName: file.name,
