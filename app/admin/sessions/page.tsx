@@ -72,8 +72,12 @@ export default async function AdminSessionsPage() {
                       .join(" · ") || "Empty"}
                   </td>
                   <td className="px-4 py-3">
-                    {openedBy.get(s.id) ?? 0}
-                    <span className="text-muted"> of {approvedCount ?? 0}</span>
+                    <span className="flex items-center gap-2">
+                      <span className="h-1.5 w-16 overflow-hidden rounded-full bg-mist">
+                        <span className="block h-full bg-brand" style={{ width: `${((openedBy.get(s.id) ?? 0) / Math.max(1, approvedCount ?? 0)) * 100}%` }} />
+                      </span>
+                      <span>{openedBy.get(s.id) ?? 0}<span className="text-muted"> / {approvedCount ?? 0}</span></span>
+                    </span>
                   </td>
                   <td className="px-4 py-3">
                     {s.published ? (

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
+import { MessageLinks } from "@/components/MessageLinks";
 import { SelectAll } from "@/components/SelectAll";
 import { requireAdmin } from "@/lib/auth";
 import { formatDateTime } from "@/lib/constants";
@@ -12,8 +13,9 @@ export const dynamic = "force-dynamic";
 
 const FILTERS = ["all", "none", "requested", "needs_changes", "submitted", "verified"] as const;
 
-export default async function PretrainingAdminPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  const { status: filterParam } = await searchParams;
+export default async function PretrainingAdminPage({ searchParams }: { searchParams: Promise<{ status?: string; q?: string }> }) {
+  const { status: filterParam, q } = await searchParams;
+  const term = (q ?? "").trim().toLowerCase();
   const filter = (FILTERS as readonly string[]).includes(filterParam ?? "") ? filterParam! : "all";
   const { supabase } = await requireAdmin();
 
@@ -32,7 +34,10 @@ export default async function PretrainingAdminPage({ searchParams }: { searchPar
     .filter((p) => p.status === "approved" || reqBy.has(p.id))
     .map((p) => ({ ...p, req: reqBy.get(p.id), st: (reqBy.get(p.id)?.status as string) ?? "none" }));
   const counts = Object.fromEntries(FILTERS.map((f) => [f, f === "all" ? rows.length : rows.filter((r) => r.st === f).length]));
-  const shown = filter === "all" ? rows : rows.filter((r) => r.st === filter);
+  const shown = (filter === "all" ? rows : rows.filter((r) => r.st === filter)).filter(
+    (r) => !term || r.full_name.toLowerCase().includes(term),
+  );
+  const outstanding = rows.filter((r) => r.st === "requested" || r.st === "needs_changes");
 
   return (
     <div className="space-y-6">
@@ -51,6 +56,21 @@ export default async function PretrainingAdminPage({ searchParams }: { searchPar
         </p>
       )}
 
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {[
+          ["Approved candidates", rows.length, null],
+          ["Waiting on candidate", outstanding.length, outstanding.length ? "requested or needs changes" : null],
+          ["To review", counts.submitted, null],
+          ["Verified", counts.verified, rows.length ? `${Math.round((counts.verified / rows.length) * 100)}% of approved` : null],
+        ].map(([l, n, sub]) => (
+          <div key={String(l)} className={`panel p-4 ${l === "To review" && Number(n) > 0 ? "border-accent-dark" : ""}`}>
+            <p className="text-[13px] font-semibold text-muted">{l}</p>
+            <p className="mt-1 text-3xl font-extrabold">{n}</p>
+            {sub && <p className="text-[13px] text-muted">{sub}</p>}
+          </div>
+        ))}
+      </div>
+
       <nav aria-label="Filter" className="flex flex-wrap gap-2">
         {FILTERS.map((f) => (
           <Link key={f} href={f === "all" ? "/admin/pretraining" : `/admin/pretraining?status=${f}`}
@@ -59,6 +79,19 @@ export default async function PretrainingAdminPage({ searchParams }: { searchPar
           </Link>
         ))}
       </nav>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <form action="/admin/pretraining" role="search" className="flex gap-2">
+          {filter !== "all" && <input type="hidden" name="status" value={filter} />}
+          <input name="q" defaultValue={q ?? ""} placeholder="Search by name" aria-label="Search" className="input w-56 py-2" />
+          <button className="btn-secondary py-2">Search</button>
+        </form>
+        {outstanding.length > 0 && filter === "all" ? (
+          <MessageLinks ids={outstanding.map((r) => r.id)} label="Remind those who haven't submitted" />
+        ) : (
+          <MessageLinks ids={shown.map((r) => r.id)} />
+        )}
+      </div>
 
       <ActionForm action={requestPretraining} submitLabel="Request from ticked candidates" className="space-y-4">
         <div className="panel grid gap-4 p-5 sm:grid-cols-[200px_minmax(0,1fr)]">
@@ -99,7 +132,16 @@ export default async function PretrainingAdminPage({ searchParams }: { searchPar
                       <Link href={`/admin/candidates/${r.id}#pretraining`} className="font-bold text-brand-dark hover:underline">{r.full_name}</Link>
                     </td>
                     <td className="px-3 py-2.5"><span className={`rounded-full px-2.5 py-1 text-[12px] font-bold ${chip.cls}`}>{chip.label}</span></td>
-                    <td className="px-3 py-2.5">{r.req ? `${docCount.get(r.id) ?? 0}/${PRETRAINING_DOCUMENTS.length}` : "–"}</td>
+                    <td className="px-3 py-2.5">
+                      {r.req ? (
+                        <span className="flex items-center gap-2">
+                          <span className="h-1.5 w-14 overflow-hidden rounded-full bg-mist">
+                            <span className="block h-full bg-brand" style={{ width: `${((docCount.get(r.id) ?? 0) / PRETRAINING_DOCUMENTS.length) * 100}%` }} />
+                          </span>
+                          <span className="text-[13px] text-muted">{docCount.get(r.id) ?? 0}/{PRETRAINING_DOCUMENTS.length}</span>
+                        </span>
+                      ) : "–"}
+                    </td>
                     <td className="px-3 py-2.5 text-muted">{r.req?.due_date ? formatSessionDate(r.req.due_date) : "–"}</td>
                     <td className="px-3 py-2.5 text-muted">{r.req?.submitted_at ? formatDateTime(r.req.submitted_at) : "–"}</td>
                   </tr>

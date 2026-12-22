@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ConfirmSubmit } from "@/components/ConfirmSubmit";
+import { MessageLinks } from "@/components/MessageLinks";
 import { requireAdmin } from "@/lib/auth";
 import { formatDateTime, one } from "@/lib/constants";
 import { SESSION_COLUMNS, type ClassSession } from "@/lib/sessions";
@@ -81,6 +82,12 @@ export default async function EditSessionPage({ params }: { params: Promise<{ id
             </ul>
           )}
         </div>
+        {session.published && notOpened.length > 0 && (
+          <div className="panel space-y-2 p-5">
+            <p className="font-bold">Remind people who haven&apos;t opened it</p>
+            <MessageLinks ids={notOpened.map((a) => a.id)} label="Not opened" />
+          </div>
+        )}
         {session.published && notOpened.length > 0 && (
           <details className="panel p-5">
             <summary className="cursor-pointer font-bold">Not opened yet ({notOpened.length})</summary>

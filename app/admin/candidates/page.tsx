@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MessageLinks } from "@/components/MessageLinks";
 import { StatusBadge } from "@/components/StatusBadge";
 import { requireAdmin } from "@/lib/auth";
 import { STATUSES, STATUS_LABELS, formatDateTime, one, type CandidateStatus } from "@/lib/constants";
@@ -139,7 +140,8 @@ export default async function CandidatesPage({
         ))}
       </nav>
 
-      <form className="flex max-w-lg gap-2" action="/admin/candidates" role="search">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+      <form className="flex w-full max-w-lg gap-2" action="/admin/candidates" role="search">
         {activeStatus && <input type="hidden" name="status" value={activeStatus} />}
         {params.sort && <input type="hidden" name="sort" value={params.sort} />}
         {params.dir && <input type="hidden" name="dir" value={params.dir} />}
@@ -148,6 +150,8 @@ export default async function CandidatesPage({
         <input id="q" name="q" defaultValue={q ?? ""} placeholder="Search by name, email, phone or state" className="input" />
         <button className="btn-secondary">Search</button>
       </form>
+      <MessageLinks ids={sorted.map((r) => r.id)} label={activeStatus || term ? "Message these" : "Message all"} />
+      </div>
 
       <div className="panel overflow-x-auto">
         <table className="min-w-full text-[15px]">
