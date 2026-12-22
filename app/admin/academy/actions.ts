@@ -1,0 +1,90 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { isStepKey } from "@/lib/academy/content";
+import { requireAdmin } from "@/lib/auth";
+import type { FormState } from "../actions";
+
+function refresh(id?: string) {
+  revalidatePath("/admin/academy");
+  if (id) revalidatePath(`/admin/academy/${id}`);
+  revalidatePath("/portal/academy", "layout");
+  revalidatePath("/portal");
+}
+
+export async function saveAcademySettings(_prev: FormState, formData: FormData): Promise<FormState> {
+  const { supabase, user } = await requireAdmin();
+  const mode = String(formData.get("mode") ?? "off");
+  const start = String(formData.get("start_date") ?? "").trim() || null;
+  if (!["off", "pilot", "live"].includes(mode)) return { error: "Choose Off, Pilot or Live." };
+  if (start && !/^\d{4}-\d{2}-\d{2}$/.test(start)) return { error: "The start date isn't valid." };
+  if (mode !== "off" && !start && formData.get("unlock_all") !== "on") {
+    return { error: "Set a start date (or tick “Open all chapters now”) before opening the academy." };
+  }
+  const { error } = await supabase
+    .from("academy_settings")
+    .update({ mode, start_date: start, unlock_all: formData.get("unlock_all") === "on", updated_at: new Date().toISOString(), updated_by: user.email })
+    .eq("id", 1);
+  if (error) return { error: `Not saved: ${error.message}` };
+  refresh();
+  return {
+    ok: mode === "live" ? "Saved. The academy is live for all approved candidates." : mode === "pilot" ? "Saved. Only pilot learners can see the academy." : "Saved. The academy is hidden from candidates.",
+  };
+}
+
+export async function togglePilot(shortlistId: string) {
+  const { supabase } = await requireAdmin();
+  const { data } = await supabase.from("academy_settings").select("pilot_ids").eq("id", 1).single();
+  const ids: string[] = data?.pilot_ids ?? [];
+  const next = ids.includes(shortlistId) ? ids.filter((x) => x !== shortlistId) : [...ids, shortlistId];
+  await supabase.from("academy_settings").update({ pilot_ids: next }).eq("id", 1);
+  refresh();
+}
+
+function scoreOrNull(v: FormDataEntryValue | null, max: number) {
+  const s = String(v ?? "");
+  if (s === "" || s === "auto") return null;
+  const n = Number(s);
+  return Number.isInteger(n) && n >= 0 && n <= max ? n : null;
+}
+
+export async function reviewStep(shortlistId: string, step: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const { supabase, user } = await requireAdmin();
+  if (!isStepKey(step)) return { error: "Unknown step." };
+  const { data, error } = await supabase
+    .from("academy_progress")
+    .update({
+      hr_checkpoint_score: scoreOrNull(formData.get("hr_checkpoint_score"), 4),
+      hr_reflection_score: scoreOrNull(formData.get("hr_reflection_score"), 2),
+      hr_feedback: String(formData.get("hr_feedback") ?? "").trim() || null,
+      reviewed_at: new Date().toISOString(),
+      reviewed_by: user.email,
+    })
+    .eq("shortlist_id", shortlistId)
+    .eq("step", step)
+    .select("step");
+  if (error) return { error: `Not saved: ${error.message}` };
+  if (!data?.length) return { error: "The learner hasn't started this step yet, so there's nothing to review." };
+  refresh(shortlistId);
+  return { ok: "Review saved. The learner sees your feedback on that chapter." };
+}
+
+export async function setCompletion(shortlistId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const { supabase, user } = await requireAdmin();
+  const status = String(formData.get("status") ?? "");
+  const note = String(formData.get("note") ?? "").trim() || null;
+  if (status === "clear") {
+    const { error } = await supabase.from("academy_completion").delete().eq("shortlist_id", shortlistId);
+    if (error) return { error: error.message };
+    refresh(shortlistId);
+    return { ok: "Completion decision cleared." };
+  }
+  if (!["completed", "support"].includes(status)) return { error: "Choose Completed or Support needed." };
+  const { error } = await supabase.from("academy_completion").upsert(
+    { shortlist_id: shortlistId, status, note, decided_at: new Date().toISOString(), decided_by: user.email },
+    { onConflict: "shortlist_id" },
+  );
+  if (error) return { error: error.message };
+  refresh(shortlistId);
+  return { ok: status === "completed" ? "Marked as completed." : "Marked as needing support. They'll see your note." };
+}

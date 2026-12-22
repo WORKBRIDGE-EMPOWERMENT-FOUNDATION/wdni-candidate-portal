@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { setFlash } from "@/lib/flash";
+import { isChapterKey } from "@/lib/academy/content";
 import { cleanRecordingInput, isHttpUrl, SESSION_BUCKET } from "@/lib/sessions";
 import type { FormState } from "../actions";
 
@@ -31,7 +32,9 @@ export async function saveSession(id: string | null, _prev: FormState, formData:
   if (slides_url && !isHttpUrl(slides_url)) return { error: "The slides link must start with https://" };
   if (newSlidesPath && !newSlidesPath.startsWith("slides/")) return { error: "Slides upload not recognised. Try again." };
 
-  const row: Record<string, unknown> = { title, held_on, summary, recording_url, slides_url, published };
+  const academyStep = text(formData, "academy_step");
+  const academy_step = isChapterKey(academyStep) ? academyStep : null;
+  const row: Record<string, unknown> = { title, held_on, summary, recording_url, slides_url, published, academy_step };
 
   let oldPath: string | null = null;
   if (id) {
@@ -59,6 +62,7 @@ export async function saveSession(id: string | null, _prev: FormState, formData:
 
   revalidatePath("/admin/sessions");
   revalidatePath("/portal/sessions");
+  revalidatePath("/portal/academy", "layout");
 
   if (!id) {
     await setFlash(

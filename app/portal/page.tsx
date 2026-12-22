@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { PortalNav } from "@/components/PortalNav";
+import { PortalHeader } from "@/components/PortalHeader";
+import { academyVisible } from "@/lib/academy/server";
 import { SignOutButton, SiteHeader } from "@/components/SiteHeader";
 import { StatusBadge } from "@/components/StatusBadge";
 import { SubmissionSummary } from "@/components/SubmissionSummary";
@@ -65,12 +66,13 @@ export default async function PortalPage() {
   const lockedEmail = (entry.email as string | null) ?? null;
   if (lockedEmail) values.email = lockedEmail;
 
-  const editable = status === "shortlisted" || status === "in_progress" || status === "needs_changes";
+  const academy = await academyVisible(supabase, shortlistId as string, status);
+  const editable = status == "shortlisted" || status === "in_progress" || status === "needs_changes";
   const firstName = values.first_name || (entry.full_name as string).split(" ")[0];
 
   return (
     <>
-      <SiteHeader href="/portal" right={<PortalNav approved={status === "approved"} />} />
+      <PortalHeader approved={status === "approved"} academy={academy} />
       <main className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6 lg:pt-10">
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -131,7 +133,15 @@ export default async function PortalPage() {
                       Your candidate file has been approved. The WDNI team will contact you about training dates and
                       what to bring.
                     </p>
-                    <Link href="/portal/sessions" className="btn-accent mt-5 w-full">
+                    {academy && (
+                      <Link href="/portal/academy" className="btn-accent mt-5 w-full">
+                        Start the Beyond the Wheel Academy
+                      </Link>
+                    )}
+                    <Link
+                      href="/portal/sessions"
+                      className={`mt-3 w-full ${academy ? "btn border border-white/30 text-white hover:bg-white/10" : "btn-accent mt-5"}`}
+                    >
                       Session recordings &amp; slides
                     </Link>
                     {entry.review_note ? (

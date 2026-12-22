@@ -4,6 +4,7 @@ import { startTransition, useActionState, useEffect, useRef, useState } from "re
 import { toast } from "sonner";
 import { Spinner } from "@/components/Spinner";
 import { createClient } from "@/lib/supabase/client";
+import { CHAPTERS } from "@/lib/academy/content";
 import { MAX_SLIDES_BYTES, SESSION_BUCKET, SLIDES_ACCEPT, toEmbedUrl, type ClassSession } from "@/lib/sessions";
 import type { FormState } from "../actions";
 import { saveSession } from "./actions";
@@ -110,6 +111,17 @@ export function SessionForm({ session }: { session: ClassSession | null }) {
           </label>
           <input id="slides_url" name="slides_url" type="url" defaultValue={session?.slides_url ?? ""}
             className="input mt-1" placeholder="https://docs.google.com/presentation/d/…" />
+        </div>
+
+        <div className="max-w-md">
+          <label htmlFor="academy_step" className="field-label">Academy chapter (optional)</label>
+          <p className="text-[13px] text-muted">If this was an academy webinar, it also appears on that chapter&apos;s page.</p>
+          <select id="academy_step" name="academy_step" defaultValue={session?.academy_step ?? ""} className="input mt-1">
+            <option value="">Not part of the academy</option>
+            {CHAPTERS.map((c) => (
+              <option key={c.key} value={c.key}>Chapter {c.week}: {c.title}</option>
+            ))}
+          </select>
         </div>
 
         <div>

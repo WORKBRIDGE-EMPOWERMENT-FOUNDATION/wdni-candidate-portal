@@ -1,0 +1,202 @@
+import Link from "next/link";
+import { PortalHeader } from "@/components/PortalHeader";
+import { CONTACT_EMAIL } from "@/lib/constants";
+import { CHAPTERS, COURSE, ORIENTATION, STEP_KEYS, WEEKLY_RHYTHM, type StepKey } from "@/lib/academy/content";
+import { computeScore, formatDay, isUnlocked, stepStatus, unlockDate, type StepStatus } from "@/lib/academy/progress";
+import { getLearner } from "@/lib/academy/server";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Academy | WDNI candidate portal" };
+
+const STATUS_CHIP: Record<StepStatus, { label: string; cls: string }> = {
+  locked: { label: "Locked", cls: "bg-mist text-muted" },
+  not_started: { label: "Start", cls: "bg-accent text-navy-950" },
+  in_progress: { label: "In progress", cls: "bg-accent-soft text-navy-950" },
+  done: { label: "✓ Done", cls: "bg-brand-50 text-brand-dark" },
+};
+
+function stepMeta(step: StepKey) {
+  if (step === "orientation") return { week: "Week 0", title: ORIENTATION.title.replace("Before Chapter 1: ", ""), sub: "Self-check, learning agreement and your goal" };
+  if (step === "final") return { week: "Week 6", title: "Personal Driver Readiness Blueprint", sub: "Final reflection, catch-up and completion" };
+  const c = CHAPTERS.find((x) => x.key === step)!;
+  return { week: `Week ${c.week}`, title: `Chapter ${c.week}: ${c.title}`, sub: c.checkpoint.title.replace(/^Blueprint section \d: /, "Blueprint: ") };
+}
+
+export default async function AcademyPage() {
+  const { status, allowed, settings, rows, completion } = await getLearner();
+  const approved = status === "approved";
+
+  if (!allowed) {
+    return (
+      <>
+        <PortalHeader approved={approved} academy={false} />
+        <main className="mx-auto max-w-xl px-6 py-20">
+          <h1 className="text-2xl">{approved ? "The academy opens soon" : "The academy is for approved candidates"}</h1>
+          <p className="mt-3 text-[15px] leading-relaxed text-muted">
+            {approved
+              ? "The Beyond the Wheel Readiness Academy isn't open yet. We'll email you when it starts."
+              : "Once your candidate file has been approved, you'll be able to take the Beyond the Wheel Readiness Academy here."}{" "}
+            Questions? Email {CONTACT_EMAIL}.
+          </p>
+          <Link href="/portal" className="btn-primary mt-6">Go to my file</Link>
+        </main>
+      </>
+    );
+  }
+
+  const byStep = new Map(rows.map((r) => [r.step, r]));
+  const statuses = STEP_KEYS.map((k) => ({ k, s: stepStatus(k, byStep.get(k), isUnlocked(k, settings)) }));
+  const done = statuses.filter((x) => x.s === "done").length;
+  const next = statuses.find((x) => x.s === "in_progress" || x.s === "not_started");
+  const score = computeScore(rows);
+  const notStarted = !settings.unlock_all && !settings.start_date;
+
+  return (
+    <>
+      <PortalHeader approved academy />
+      <main className="pb-16">
+        <section className="bg-navy-900 text-white">
+          <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10">
+            <p className="text-[13px] font-extrabold uppercase tracking-wider text-accent">{COURSE.name}</p>
+            <h1 className="mt-1 text-3xl sm:text-4xl">{COURSE.title}</h1>
+            <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-white/80">{COURSE.tagline}</p>
+            <p className="mt-1 text-[15px] text-white/70">6 weeks · 5 chapters + final readiness week · about 2–3 hours a week</p>
+
+            <div className="mt-6 max-w-md">
+              <div className="flex justify-between text-[13px] font-bold text-white/80">
+                <span>Your progress</span>
+                <span>{done} of {STEP_KEYS.length} steps</span>
+              </div>
+              <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-white/15" role="progressbar" aria-valuemin={0} aria-valuemax={STEP_KEYS.length} aria-valuenow={done}>
+                <div className="h-full rounded-full bg-accent" style={{ width: `${(done / STEP_KEYS.length) * 100}%` }} />
+              </div>
+            </div>
+            {next && (
+              <Link href={`/portal/academy/${next.k}`} className="btn-accent mt-6">
+                {next.s === "in_progress" ? "Continue" : done === 0 ? "Start the course" : "Next step"}: {stepMeta(next.k).week}
+              </Link>
+            )}
+          </div>
+        </section>
+
+        <div className="mx-auto max-w-4xl px-4 sm:px-6">
+          {completion?.status === "completed" && (
+            <div className="mt-6 rounded-lg border-l-4 border-brand bg-brand-50 px-5 py-4 text-[15px]">
+              <p className="font-bold">Congratulations: you have completed the academy</p>
+              <p className="mt-1 leading-relaxed">
+                Your completion recognises your participation and readiness learning. We will keep you updated on the planned
+                professional training through official channels.
+              </p>
+            </div>
+          )}
+          {completion?.status === "support" && (
+            <div className="mt-6 rounded-lg border-l-4 border-accent-dark bg-accent-soft px-5 py-4 text-[15px]">
+              <p className="font-bold">The team will help you finish</p>
+              <p className="mt-1 whitespace-pre-line leading-relaxed">{completion.note || "Some parts still need work. Check the feedback on each chapter."}</p>
+            </div>
+          )}
+          {notStarted && (
+            <p className="mt-6 rounded-lg bg-accent-soft px-5 py-4 text-[15px]">
+              The start date hasn&apos;t been announced yet. You can read through what&apos;s coming below.
+            </p>
+          )}
+
+          <h2 className="mt-8 text-xl">Your 6-week journey</h2>
+          <ol className="mt-4 space-y-3">
+            {statuses.map(({ k, s }) => {
+              const meta = stepMeta(k);
+              const row = byStep.get(k);
+              const chip = STATUS_CHIP[s];
+              const opens = unlockDate(k, settings);
+              const isChapter = k.startsWith("ch");
+              const inner = (
+                <div className="flex items-start gap-4">
+                  <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[13px] font-extrabold ${s === "done" ? "bg-brand text-white" : s === "locked" ? "bg-mist text-muted" : "bg-navy-900 text-white"}`}>
+                    {s === "done" ? "✓" : k === "orientation" ? "0" : k === "final" ? "6" : k.slice(2)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[13px] font-bold uppercase tracking-wide text-muted">{meta.week}</p>
+                      <span className={`rounded-full px-3 py-0.5 text-[13px] font-bold ${chip.cls}`}>
+                        {s === "locked" ? (opens ? `Opens ${formatDay(opens)}` : "Coming soon") : chip.label}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 font-display text-[17px] font-extrabold leading-snug">{meta.title}</p>
+                    <p className="text-[14px] text-muted">{meta.sub}</p>
+                    {isChapter && s !== "locked" && (
+                      <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] font-semibold text-muted">
+                        <span className={row?.quiz_submitted_at ? "text-brand-dark" : ""}>
+                          {row?.quiz_submitted_at ? `✓ Quiz ${row.quiz_score}/5` : "○ Quiz"}
+                        </span>
+                        <span className={row?.checkpoint_submitted_at ? "text-brand-dark" : ""}>{row?.checkpoint_submitted_at ? "✓" : "○"} Blueprint</span>
+                        <span className={row?.reflection_submitted_at ? "text-brand-dark" : ""}>{row?.reflection_submitted_at ? "✓" : "○"} Reflection</span>
+                        {row?.hr_feedback && <span className="text-accent-dark">● Feedback from the team</span>}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              );
+              return (
+                <li key={k}>
+                  {s === "locked" ? (
+                    <div className="panel p-4 opacity-75 sm:p-5">{inner}</div>
+                  ) : (
+                    <Link href={`/portal/academy/${k}`} className="panel block p-4 transition-colors hover:border-brand sm:p-5">
+                      {inner}
+                    </Link>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+
+          <div className="mt-10 grid gap-6 md:grid-cols-2">
+            <section className="panel p-5">
+              <h2 className="text-lg">Each week</h2>
+              <dl className="mt-3 space-y-2 text-[15px]">
+                {WEEKLY_RHYTHM.map((r) => (
+                  <div key={r.when}>
+                    <dt className="font-bold">{r.when}</dt>
+                    <dd className="text-muted">{r.what}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-4 text-[13px] text-muted">
+                Can&apos;t make a webinar? Recordings go up under <Link href="/portal/sessions" className="font-bold text-brand-dark underline">Sessions</Link>.
+                If data, a device or accessibility is a challenge, email {CONTACT_EMAIL} for a low-data or assisted route.
+              </p>
+            </section>
+            <section className="panel p-5">
+              <h2 className="text-lg">To complete the course</h2>
+              <ul className="mt-3 space-y-2 text-[15px]">
+                {[
+                  [score.gate.quizzes, `Take all five quizzes (${score.quizzesDone}/5)`],
+                  [score.gate.sections, `Submit all five blueprint sections (${score.sectionsDone}/5)`],
+                  [score.reflectionsDone === 5, `Write the five weekly reflections (${score.reflectionsDone}/5)`],
+                  [score.gate.safety, "Get every safety question right (retakes allowed)"],
+                  [score.gate.final, "Submit your final blueprint and reflection"],
+                  [score.gate.score, `Reach 70% overall (now ${score.total}%)`],
+                ].map(([ok, label]) => (
+                  <li key={String(label)} className="flex gap-2">
+                    <span className={ok ? "text-brand-dark" : "text-muted"}>{ok ? "✓" : "○"}</span>
+                    <span>{label}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-4 text-[13px] text-muted">
+                Quizzes count for 40%, blueprint sections 40% and reflections 20%. Your score is private and is not a
+                selection ranking.
+              </p>
+            </section>
+          </div>
+
+          <div className="mt-6 space-y-2 text-[13px] leading-relaxed text-muted">
+            <p><strong className="text-ink">What completion means.</strong> {COURSE.completionMeaning}</p>
+            <p><strong className="text-ink">Safety.</strong> {COURSE.safetyRule}</p>
+            <p>{COURSE.disclaimer}</p>
+          </div>
+        </div>
+      </main>
+    </>
+  );
+}

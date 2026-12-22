@@ -2,38 +2,32 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SignOutButton } from "./SiteHeader";
 
-const LINKS = [
-  { href: "/portal", label: "My file", match: (p: string) => p === "/portal" },
-  { href: "/portal/sessions", label: "Sessions", match: (p: string) => p.startsWith("/portal/sessions") },
-];
-
-/** Header links for candidates. The Sessions link only shows once their file is approved. */
-export function PortalNav({ approved }: { approved: boolean }) {
+/** Tabs under the header for approved candidates: My file · Academy · Sessions. */
+export function PortalTabs({ approved, academy }: { approved: boolean; academy: boolean }) {
   const pathname = usePathname();
+  if (!approved) return null;
+  const links = [
+    { href: "/portal", label: "My file", active: pathname === "/portal" },
+    ...(academy ? [{ href: "/portal/academy", label: "Academy", active: pathname.startsWith("/portal/academy") }] : []),
+    { href: "/portal/sessions", label: "Sessions", active: pathname.startsWith("/portal/sessions") },
+  ];
   return (
-    <div className="flex items-center gap-1">
-      {approved && (
-        <nav aria-label="Portal" className="flex items-center gap-1">
-          {LINKS.map((l) => {
-            const active = l.match(pathname);
-            return (
-              <Link
-                key={l.href}
-                href={l.href}
-                aria-current={active ? "page" : undefined}
-                className={`rounded-full px-3 py-2 text-sm font-bold sm:px-4 ${
-                  active ? "bg-brand-50 text-brand-dark" : "text-muted hover:bg-mist hover:text-ink"
-                }`}
-              >
-                {l.label}
-              </Link>
-            );
-          })}
-        </nav>
-      )}
-      <SignOutButton />
-    </div>
+    <nav aria-label="Portal" className="no-print border-b border-line bg-white">
+      <div className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-2 sm:px-4">
+        {links.map((l) => (
+          <Link
+            key={l.href}
+            href={l.href}
+            aria-current={l.active ? "page" : undefined}
+            className={`-mb-px whitespace-nowrap border-b-[3px] px-3 py-3 text-[15px] font-bold ${
+              l.active ? "border-brand text-ink" : "border-transparent text-muted hover:text-ink"
+            }`}
+          >
+            {l.label}
+          </Link>
+        ))}
+      </div>
+    </nav>
   );
 }

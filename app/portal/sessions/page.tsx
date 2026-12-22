@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { PortalNav } from "@/components/PortalNav";
-import { SiteHeader } from "@/components/SiteHeader";
+import { PortalHeader } from "@/components/PortalHeader";
+import { academyVisible } from "@/lib/academy/server";
 import { CONTACT_EMAIL } from "@/lib/constants";
 import { requireCandidate } from "@/lib/portal";
 import { formatSessionDate, SESSION_COLUMNS, type ClassSession } from "@/lib/sessions";
@@ -11,11 +11,12 @@ export const metadata = { title: "Sessions | WDNI candidate portal" };
 export default async function SessionsPage() {
   const { supabase, shortlistId, status } = await requireCandidate();
   const approved = status === "approved";
+  const academy = await academyVisible(supabase, shortlistId, status);
 
   if (!approved) {
     return (
       <>
-        <SiteHeader href="/portal" right={<PortalNav approved={false} />} />
+        <PortalHeader approved={false} academy={false} />
         <main className="mx-auto max-w-xl px-6 py-20">
           <h1 className="text-2xl">Sessions open once you&apos;re approved</h1>
           <p className="mt-3 text-[15px] leading-relaxed text-muted">
@@ -45,7 +46,7 @@ export default async function SessionsPage() {
 
   return (
     <>
-      <SiteHeader href="/portal" right={<PortalNav approved />} />
+      <PortalHeader approved academy={academy} />
       <main className="mx-auto max-w-4xl px-4 pb-16 pt-8 sm:px-6 lg:pt-10">
         <p className="text-[15px] font-semibold text-muted">Pioneer 100</p>
         <h1 className="mt-1 text-3xl sm:text-4xl">Sessions</h1>

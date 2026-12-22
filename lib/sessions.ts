@@ -16,12 +16,13 @@ export type ClassSession = {
   slides_name: string | null;
   slides_url: string | null;
   published: boolean;
+  academy_step: string | null;
   created_at: string;
   updated_at: string;
 };
 
 export const SESSION_COLUMNS =
-  "id, title, held_on, summary, recording_url, slides_path, slides_name, slides_url, published, created_at, updated_at";
+  "id, title, held_on, summary, recording_url, slides_path, slides_name, slides_url, published, academy_step, created_at, updated_at";
 
 /** "Tuesday, 15 December 2026" from a date column (no timezone shift). */
 export function formatSessionDate(value: string | null | undefined) {

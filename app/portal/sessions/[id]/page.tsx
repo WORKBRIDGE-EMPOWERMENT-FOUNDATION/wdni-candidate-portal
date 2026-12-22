@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { PortalNav } from "@/components/PortalNav";
-import { SiteHeader } from "@/components/SiteHeader";
+import { PortalHeader } from "@/components/PortalHeader";
+import { academyVisible } from "@/lib/academy/server";
 import { requireCandidate } from "@/lib/portal";
 import { formatSessionDate, SESSION_BUCKET, SESSION_COLUMNS, toEmbedUrl, type ClassSession } from "@/lib/sessions";
 
@@ -9,8 +9,9 @@ export const dynamic = "force-dynamic";
 
 export default async function SessionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { supabase, status } = await requireCandidate();
+  const { supabase, shortlistId, status } = await requireCandidate();
   if (status !== "approved") redirect("/portal/sessions");
+  const academy = await academyVisible(supabase, shortlistId, status);
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
 
   const { data } = await supabase.from("class_sessions").select(SESSION_COLUMNS).eq("id", id).maybeSingle();
@@ -33,7 +34,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
 
   return (
     <>
-      <SiteHeader href="/portal" right={<PortalNav approved />} />
+      <PortalHeader approved academy={academy} />
       <main className="mx-auto max-w-4xl px-4 pb-16 pt-6 sm:px-6 lg:pt-8">
         <Link href="/portal/sessions" className="text-sm font-bold text-brand-dark hover:underline">
           ← All sessions
