@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { PortalShell } from "@/components/PortalShell";
 import { CONTACT_EMAIL } from "@/lib/constants";
-import { CHAPTERS, COURSE, ORIENTATION, STEP_KEYS, WEEKLY_RHYTHM, type StepKey } from "@/lib/academy/content";
-import { computeScore, formatDay, isUnlocked, stepStatus, unlockDate, type StepStatus } from "@/lib/academy/progress";
+import { CHAPTERS, COURSE, ORIENTATION, STEP_KEYS, stepTitle, WEEKLY_RHYTHM, type StepKey } from "@/lib/academy/content";
+import { computeScore, formatDay, learnerAccess, stepStatus, unlockDate, type StepStatus } from "@/lib/academy/progress";
 import { getLearner } from "@/lib/academy/server";
 
 export const dynamic = "force-dynamic";
@@ -55,7 +55,12 @@ export default async function AcademyPage() {
   }
 
   const byStep = new Map(rows.map((r) => [r.step, r]));
-  const statuses = STEP_KEYS.map((k) => ({ k, s: stepStatus(k, byStep.get(k), isUnlocked(k, settings)) }));
+  const statuses = STEP_KEYS.map((k) => {
+    const access = learnerAccess(k, settings, rows);
+    const own = stepStatus(k, byStep.get(k), true);
+    // Work finished earlier stays "done" even if the step is now behind a lock.
+    return { k, access, s: access.open || own === "done" ? own : ("locked" as const) };
+  });
   const done = statuses.filter((x) => x.s === "done").length;
   const next = statuses.find((x) => x.s === "in_progress" || x.s === "not_started");
   const score = computeScore(rows);
@@ -131,7 +136,7 @@ export default async function AcademyPage() {
 
           <h2 className="mt-8 text-xl">Your 6-week journey</h2>
           <ol className="mt-4 space-y-3">
-            {statuses.map(({ k, s }) => {
+            {statuses.map(({ k, s, access }) => {
               const meta = stepMeta(k);
               const row = byStep.get(k);
               const chip = STATUS_CHIP[s];
@@ -146,11 +151,16 @@ export default async function AcademyPage() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-[13px] font-bold uppercase tracking-wide text-muted">{meta.week}</p>
                       <span className={`rounded-full px-3 py-0.5 text-[13px] font-bold ${chip.cls}`}>
-                        {s === "locked" ? (opens ? `Opens ${formatDay(opens)}` : "Coming soon") : chip.label}
+                        {s === "locked"
+                          ? !access.open && access.reason === "previous" ? "🔒 Locked" : opens ? `Opens ${formatDay(opens)}` : "Coming soon"
+                          : chip.label}
                       </span>
                     </div>
                     <p className="mt-0.5 font-display text-[17px] font-extrabold leading-snug">{meta.title}</p>
                     <p className="text-[14px] text-muted">{meta.sub}</p>
+                    {s === "locked" && !access.open && access.reason === "previous" && (
+                      <p className="mt-1 text-[13px] font-semibold text-muted">Finish {stepTitle(access.needs)} to unlock</p>
+                    )}
                     {isChapter && s !== "locked" && (
                       <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] font-semibold text-muted">
                         <span className={row?.quiz_submitted_at ? "text-brand-dark" : ""}>
@@ -190,6 +200,9 @@ export default async function AcademyPage() {
                 ))}
               </dl>
               <p className="mt-4 text-[13px] text-muted">
+                Each step unlocks when you finish the one before it.
+              </p>
+              <p className="mt-2 text-[13px] text-muted">
                 Can&apos;t make a webinar? Recordings go up under <Link href="/portal/sessions" className="font-bold text-brand-dark underline">Sessions</Link>.
                 If data, a device or accessibility is a challenge, email {CONTACT_EMAIL} for a low-data or assisted route.
               </p>

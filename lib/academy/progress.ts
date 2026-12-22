@@ -1,4 +1,4 @@
-import { CHAPTER_KEYS, type StepKey } from "./content";
+import { CHAPTER_KEYS, STEP_KEYS, type StepKey } from "./content";
 
 export type AcademyMode = "off" | "pilot" | "live";
 
@@ -83,6 +83,23 @@ export function stepStatus(step: StepKey, row: ProgressRow | undefined, unlocked
   const parts = [row.quiz_submitted_at, row.checkpoint_submitted_at, row.reflection_submitted_at];
   if (parts.every(Boolean)) return "done";
   return parts.some(Boolean) || row.checkpoint ? "in_progress" : "not_started";
+}
+
+export type Access =
+  | { open: true }
+  | { open: false; reason: "date"; opens: string | null }
+  | { open: false; reason: "previous"; needs: StepKey };
+
+/**
+ * Can this learner work on `step` now? It must be open by date (or "open all" is on), and every earlier
+ * step must be complete: Orientation → Chapter 1 → … → Chapter 5 → Week 6. `needs` is the first
+ * unfinished earlier step, so the page can send them there.
+ */
+export function learnerAccess(step: StepKey, settings: AcademySettings, rows: ProgressRow[], today = lagosToday()): Access {
+  if (!isUnlocked(step, settings, today)) return { open: false, reason: "date", opens: unlockDate(step, settings) };
+  const byStep = new Map(rows.map((r) => [r.step, r]));
+  const needs = STEP_KEYS.slice(0, STEP_KEYS.indexOf(step)).find((k) => stepStatus(k, byStep.get(k), true) !== "done");
+  return needs ? { open: false, reason: "previous", needs } : { open: true };
 }
 
 /**

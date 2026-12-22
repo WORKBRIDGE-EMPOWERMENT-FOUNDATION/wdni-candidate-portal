@@ -13,7 +13,7 @@ import {
   stepTitle,
   type StepKey,
 } from "@/lib/academy/content";
-import { computeScore, formatDay, isUnlocked, unlockDate, type ProgressRow } from "@/lib/academy/progress";
+import { computeScore, formatDay, learnerAccess, type ProgressRow } from "@/lib/academy/progress";
 import { pickQuiz } from "@/lib/academy/answers";
 import { getLearner } from "@/lib/academy/server";
 import { formatSessionDate } from "@/lib/sessions";
@@ -61,15 +61,29 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
   const byStep = new Map(rows.map((r) => [r.step, r]));
   const row = byStep.get(step);
 
-  if (!isUnlocked(step, settings)) {
-    const opens = unlockDate(step, settings);
+  const access = learnerAccess(step, settings, rows);
+  if (!access.open) {
     return (
       <>
         <PortalShell approved academy>
         <main className="mx-auto max-w-xl px-6 py-20">
-          <h1 className="text-2xl">{stepTitle(step)} isn&apos;t open yet</h1>
-          <p className="mt-3 text-[15px] text-muted">{opens ? `It opens on ${formatDay(opens)}.` : "The start date will be announced soon."}</p>
-          <Link href="/portal/academy" className="btn-primary mt-6">Back to the course</Link>
+          <p className="text-4xl" aria-hidden>🔒</p>
+          <h1 className="mt-3 text-2xl">{stepTitle(step)} is locked</h1>
+          {access.reason === "previous" ? (
+            <>
+              <p className="mt-3 text-[15px] leading-relaxed text-muted">
+                Each part of the course opens when you finish the one before it. Complete{" "}
+                <strong className="text-ink">{stepTitle(access.needs)}</strong>
+                {access.needs.startsWith("ch") ? ": the quiz, your blueprint section and the reflection" : ""}.
+              </p>
+              <Link href={`/portal/academy/${access.needs}`} className="btn-primary mt-6">Go to {stepTitle(access.needs)}</Link>
+            </>
+          ) : (
+            <>
+              <p className="mt-3 text-[15px] text-muted">{access.opens ? `It opens on ${formatDay(access.opens)}.` : "The start date will be announced soon."}</p>
+              <Link href="/portal/academy" className="btn-primary mt-6">Back to the course</Link>
+            </>
+          )}
         </main>
         </PortalShell>
       </>

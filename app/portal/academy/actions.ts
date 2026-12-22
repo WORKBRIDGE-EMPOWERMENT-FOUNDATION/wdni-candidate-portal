@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { markQuiz, type QuizResult } from "@/lib/academy/answers";
-import { fieldsFor, isChapterKey, isStepKey, type StepKey } from "@/lib/academy/content";
-import { hasAccess, isUnlocked } from "@/lib/academy/progress";
+import { fieldsFor, isChapterKey, isStepKey, stepTitle, type StepKey } from "@/lib/academy/content";
+import { hasAccess, learnerAccess, PROGRESS_COLUMNS, type ProgressRow } from "@/lib/academy/progress";
 import { getAcademySettings } from "@/lib/academy/server";
 import { requireCandidate } from "@/lib/portal";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -19,7 +19,15 @@ async function learnerFor(step: string): Promise<{ shortlistId: string } | { err
   if (status !== "approved") return { error: "The academy is for approved candidates." };
   const settings = await getAcademySettings(supabase);
   if (!hasAccess(settings, shortlistId)) return { error: "The academy isn't open yet." };
-  if (!isUnlocked(step, settings)) return { error: "This part of the course hasn't opened yet." };
+  const { data: rows } = await supabase.from("academy_progress").select(PROGRESS_COLUMNS).eq("shortlist_id", shortlistId);
+  const access = learnerAccess(step, settings, (rows ?? []) as ProgressRow[]);
+  if (!access.open) {
+    return {
+      error: access.reason === "previous"
+        ? `Finish ${stepTitle(access.needs)} first: its quiz, blueprint section and reflection.`
+        : "This part of the course hasn't opened yet.",
+    };
+  }
   return { shortlistId };
 }
 

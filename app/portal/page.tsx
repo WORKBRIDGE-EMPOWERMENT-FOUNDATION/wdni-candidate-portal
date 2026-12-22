@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { PortalShell } from "@/components/PortalShell";
 import { SignOutButton, SiteHeader } from "@/components/SiteHeader";
 import { CHAPTERS, ORIENTATION, STEP_KEYS, stepTitle, type StepKey } from "@/lib/academy/content";
-import { formatDay, hasAccess, isUnlocked, lagosToday, PROGRESS_COLUMNS, stepStatus, unlockDate, type ProgressRow } from "@/lib/academy/progress";
+import { formatDay, hasAccess, learnerAccess, lagosToday, PROGRESS_COLUMNS, stepStatus, unlockDate, type ProgressRow } from "@/lib/academy/progress";
 import { getAcademySettings } from "@/lib/academy/server";
 import { CONTACT_EMAIL, CONTACT_PHONE, CONTACT_WHATSAPP } from "@/lib/constants";
 import { formatSessionDate } from "@/lib/sessions";
@@ -78,7 +78,12 @@ export default async function PortalHome() {
   const academy = hasAccess(settings, id);
   const rows = (progress ?? []) as ProgressRow[];
   const byStep = new Map(rows.map((r) => [r.step, r]));
-  const statuses = STEP_KEYS.map((k) => ({ k, s: stepStatus(k, byStep.get(k), isUnlocked(k, settings)) }));
+  const statuses = STEP_KEYS.map((k) => {
+    const access = learnerAccess(k, settings, rows);
+    const own = stepStatus(k, byStep.get(k), true);
+    // Work finished earlier stays "done" even if the step is now behind a lock.
+    return { k, access, s: access.open || own === "done" ? own : ("locked" as const) };
+  });
   const done = statuses.filter((x) => x.s === "done").length;
   const next = statuses.find((x) => x.s === "in_progress" || x.s === "not_started");
   const firstLocked = statuses.find((x) => x.s === "locked");
