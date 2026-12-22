@@ -1,20 +1,30 @@
-import { redirect } from "next/navigation";
 import Link from "next/link";
-import { PortalHeader } from "@/components/PortalHeader";
-import { academyVisible } from "@/lib/academy/server";
+import { redirect } from "next/navigation";
+import { PortalShell } from "@/components/PortalShell";
 import { SignOutButton, SiteHeader } from "@/components/SiteHeader";
-import { StatusBadge } from "@/components/StatusBadge";
-import { SubmissionSummary } from "@/components/SubmissionSummary";
+import { CHAPTERS, ORIENTATION, STEP_KEYS, stepTitle, type StepKey } from "@/lib/academy/content";
+import { formatDay, hasAccess, isUnlocked, lagosToday, PROGRESS_COLUMNS, stepStatus, unlockDate, type ProgressRow } from "@/lib/academy/progress";
+import { getAcademySettings } from "@/lib/academy/server";
+import { CONTACT_EMAIL, CONTACT_PHONE, CONTACT_WHATSAPP } from "@/lib/constants";
+import { formatSessionDate } from "@/lib/sessions";
 import { createClient } from "@/lib/supabase/server";
-import { CONTACT_EMAIL, CONTACT_PHONE, DEADLINE_LONG, formatDateTime, type CandidateStatus } from "@/lib/constants";
-import { fromDbRow } from "@/lib/form-config";
-import { normalizeNgPhone } from "@/lib/phone";
-import { PortalForm } from "./PortalForm";
-import type { DocRecord } from "./actions";
+import CandidateFilePage from "./file/page";
 
 export const dynamic = "force-dynamic";
 
-export default async function PortalPage() {
+function greeting() {
+  const hour = Number(new Date().toLocaleString("en-GB", { hour: "2-digit", hour12: false, timeZone: "Africa/Lagos" }));
+  return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+}
+
+function stepLongTitle(step: StepKey) {
+  if (step === "orientation") return ORIENTATION.title;
+  if (step === "final") return "Week 6: Personal Driver Readiness Blueprint";
+  const c = CHAPTERS.find((x) => x.key === step)!;
+  return `Chapter ${c.week}: ${c.title}`;
+}
+
+export default async function PortalHome() {
   const supabase = await createClient();
   const {
     data: { user },
@@ -22,7 +32,6 @@ export default async function PortalPage() {
   if (!user) redirect("/login");
 
   const { data: shortlistId } = await supabase.rpc("claim_shortlist");
-
   if (!shortlistId) {
     const { data: isAdmin } = await supabase.rpc("is_admin");
     if (isAdmin) redirect("/admin");
@@ -32,7 +41,7 @@ export default async function PortalPage() {
         <main className="mx-auto max-w-xl px-6 py-20">
           <h1 className="text-2xl">This account isn&apos;t on the shortlist</h1>
           <p className="mt-3 text-[15px] leading-relaxed text-muted">
-            You signed in as {user.email || user.phone}, but that isn't on the WDNI shortlist. If you think this is a
+            You signed in as {user.email || user.phone}, but that isn&apos;t on the WDNI shortlist. If you think this is a
             mistake, contact {CONTACT_EMAIL} or call {CONTACT_PHONE}.
           </p>
         </main>
@@ -40,131 +49,174 @@ export default async function PortalPage() {
     );
   }
 
-  const [{ data: entry }, { data: submission }, { data: docs }] = await Promise.all([
-    supabase.from("shortlist").select("full_name, email, phone, status, review_note").eq("id", shortlistId).single(),
-    supabase.from("submissions").select("*").eq("shortlist_id", shortlistId).maybeSingle(),
+  const { data: entry } = await supabase
+    .from("shortlist")
+    .select("full_name, status, review_note")
+    .eq("id", shortlistId)
+    .single();
+  if (!entry) redirect("/login");
+
+  // Candidates still registering only have their file: show it straight away.
+  if (entry.status !== "approved") return <CandidateFilePage />;
+
+  const id = shortlistId as string;
+  const [settings, { data: progress }, { data: completion }, { data: sessions }, { data: views }] = await Promise.all([
+    getAcademySettings(supabase),
+    supabase.from("academy_progress").select(PROGRESS_COLUMNS).eq("shortlist_id", id),
+    supabase.from("academy_completion").select("status").eq("shortlist_id", id).maybeSingle(),
     supabase
-      .from("documents")
-      .select("doc_type, storage_path, file_name, mime_type, size_bytes, uploaded_at")
-      .eq("shortlist_id", shortlistId),
+      .from("class_sessions")
+      .select("id, title, held_on, recording_url, slides_path, slides_url")
+      .eq("published", true)
+      .order("held_on", { ascending: false, nullsFirst: false })
+      .order("created_at", { ascending: false }),
+    supabase.from("class_session_views").select("session_id").eq("shortlist_id", id),
   ]);
 
-  if (!entry) redirect("/login");
-  const status = entry.status as CandidateStatus;
-  const values = fromDbRow(submission);
-  const documents = (docs ?? []) as DocRecord[];
+  const academy = hasAccess(settings, id);
+  const rows = (progress ?? []) as ProgressRow[];
+  const byStep = new Map(rows.map((r) => [r.step, r]));
+  const statuses = STEP_KEYS.map((k) => ({ k, s: stepStatus(k, byStep.get(k), isUnlocked(k, settings)) }));
+  const done = statuses.filter((x) => x.s === "done").length;
+  const next = statuses.find((x) => x.s === "in_progress" || x.s === "not_started");
+  const firstLocked = statuses.find((x) => x.s === "locked");
 
-  // Prefill from the shortlist on first visit.
-  if (!submission) {
-    const [first, ...rest] = (entry.full_name as string).trim().split(/\s+/);
-    values.first_name = first ?? "";
-    values.surname = rest.length ? rest[rest.length - 1] : "";
-    values.phone = entry.phone ? "0" + (normalizeNgPhone(entry.phone as string) ?? "").slice(4) : "";
-  }
+  const allSessions = sessions ?? [];
+  const latest = allSessions[0];
+  const opened = new Set((views ?? []).map((v) => v.session_id as string));
+  const unwatched = allSessions.filter((s) => !opened.has(s.id)).length;
 
-  // The email they were shortlisted with is fixed; candidates can't change it on the form.
-  const lockedEmail = (entry.email as string | null) ?? null;
-  if (lockedEmail) values.email = lockedEmail;
+  const today = lagosToday();
+  const upcoming = academy && !settings.unlock_all
+    ? STEP_KEYS.map((k) => ({ k, date: unlockDate(k, settings) }))
+        .filter((x): x is { k: StepKey; date: string } => Boolean(x.date && x.date > today))
+        .slice(0, 3)
+    : [];
 
-  const academy = await academyVisible(supabase, shortlistId as string, status);
-  const editable = status == "shortlisted" || status === "in_progress" || status === "needs_changes";
-  const firstName = values.first_name || (entry.full_name as string).split(" ")[0];
+  const firstName = (entry.full_name as string).trim().split(/\s+/)[0];
 
   return (
-    <>
-      <PortalHeader approved={status === "approved"} academy={academy} />
-      <main className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6 lg:pt-10">
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-[15px] font-semibold text-muted">Candidate file for the Pioneer 100</p>
-            <h1 className="mt-1 text-3xl sm:text-4xl">Welcome, {firstName}</h1>
-          </div>
-          <StatusBadge status={status} />
+    <PortalShell approved academy={academy}>
+      <main className="mx-auto max-w-5xl px-4 pb-12 pt-6 sm:px-6 lg:px-10 lg:pt-10">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-[28px] leading-tight sm:text-4xl">{greeting()}, {firstName}</h1>
+          <span className="rounded-full bg-brand-50 px-3 py-1 text-[13px] font-bold text-brand-dark">✓ Verified candidate</span>
         </div>
+        <p className="mt-1 text-[15px] text-muted">Women Drive Nigeria Initiative · Pioneer 100</p>
 
-        {status === "needs_changes" && entry.review_note && (
-          <div role="alert" className="mb-8 rounded-lg border-l-4 border-orange-500 bg-orange-50 px-5 py-4 text-[15px] text-orange-950">
-            <p className="font-bold">The WDNI team has asked you to update your file</p>
-            <p className="mt-1 whitespace-pre-line leading-relaxed">{entry.review_note as string}</p>
-          </div>
-        )}
-
-        {(status === "shortlisted" || status === "in_progress") && (
-          <div className="mb-8 rounded-lg border-l-4 border-accent-dark bg-accent-soft px-5 py-4 text-[15px]">
-            <p>
-              Please complete and submit your file by <strong>{DEADLINE_LONG}</strong>. Once you have registered, we
-              will email you the commencement date and schedule.
-            </p>
-          </div>
-        )}
-
-        {editable ? (
-          <PortalForm userId={user.id} initialValues={values} initialDocs={documents} lockedEmail={lockedEmail} />
-        ) : (
-          <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-            <div className="order-2 lg:order-1">
-              <h2 className="mb-4 text-xl">What you submitted</h2>
-              <SubmissionSummary
-                values={values}
-                docs={documents.map((d) => ({ type: d.doc_type, fileName: d.file_name }))}
-              />
-            </div>
-            <aside className="order-1 lg:order-2">
-              <div
-                className={`rounded-lg p-6 lg:sticky lg:top-8 ${
-                  status === "approved" ? "bg-navy-900 text-white" : "panel"
-                }`}
-              >
-                {status === "submitted" && (
-                  <>
-                    <h2 className="text-xl">File submitted</h2>
-                    <p className="mt-2 text-[15px] leading-relaxed text-muted">
-                      {submission?.submitted_at ? `Received ${formatDateTime(submission.submitted_at as string)}. ` : ""}
-                      Thank you for registering. We will email you the commencement date and schedule
-                      {entry.email ? <> at <strong className="[overflow-wrap:anywhere]">{entry.email as string}</strong></> : null}. If
-                      anything in your file needs fixing, you&apos;ll be able to sign in and update it here.
-                    </p>
-                  </>
-                )}
-                {status === "approved" && (
-                  <>
-                    <h2 className="text-xl">You&apos;re verified</h2>
-                    <p className="mt-2 text-[15px] leading-relaxed text-white/80">
-                      Your candidate file has been approved. The WDNI team will contact you about training dates and
-                      what to bring.
-                    </p>
-                    {academy && (
-                      <Link href="/portal/academy" className="btn-accent mt-5 w-full">
-                        Start the Beyond the Wheel Academy
-                      </Link>
-                    )}
-                    <Link
-                      href="/portal/sessions"
-                      className={`mt-3 w-full ${academy ? "btn border border-white/30 text-white hover:bg-white/10" : "btn-accent mt-5"}`}
-                    >
-                      Session recordings &amp; slides
-                    </Link>
-                    {entry.review_note ? (
-                      <p className="mt-4 whitespace-pre-line border-t border-white/15 pt-4 text-[15px] leading-relaxed">
-                        {entry.review_note as string}
-                      </p>
-                    ) : null}
-                  </>
-                )}
-                {status === "rejected" && (
-                  <>
-                    <h2 className="text-xl">Application closed</h2>
-                    <p className="mt-2 text-[15px] leading-relaxed text-muted">
-                      Thank you for your interest in WDNI. After review, we can&apos;t take your application forward at
-                      this time. For questions, email {CONTACT_EMAIL}.
-                    </p>
-                  </>
-                )}
+        <div className="mt-6 grid gap-4 md:grid-cols-2">
+          {academy && (
+            <section className="overflow-hidden rounded-xl bg-navy-900 p-5 text-white sm:p-6 md:col-span-2">
+              <p className="text-[12px] font-extrabold uppercase tracking-wider text-accent">Beyond the Wheel Academy</p>
+              {completion?.status === "completed" ? (
+                <>
+                  <h2 className="mt-1 text-2xl">You&apos;ve completed the academy 🎉</h2>
+                  <p className="mt-1 text-[15px] text-white/80">We&apos;ll keep you updated on professional training through official channels.</p>
+                </>
+              ) : next ? (
+                <>
+                  <h2 className="mt-1 text-xl sm:text-2xl">{next.s === "in_progress" ? "Continue" : done === 0 ? "Start here" : "Up next"}: {stepLongTitle(next.k)}</h2>
+                  <p className="mt-1 text-[15px] text-white/75">
+                    {next.k.startsWith("ch") ? "Read the lesson, take the quiz, then add your blueprint section and reflection." : "About 10 minutes."}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h2 className="mt-1 text-xl sm:text-2xl">You&apos;re up to date</h2>
+                  <p className="mt-1 text-[15px] text-white/75">
+                    {firstLocked && unlockDate(firstLocked.k, settings)
+                      ? `${stepTitle(firstLocked.k)} opens ${formatDay(unlockDate(firstLocked.k, settings))}.`
+                      : "The start date will be announced soon."}
+                  </p>
+                </>
+              )}
+              <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-4">
+                <div className="min-w-[200px] flex-1">
+                  <div className="flex justify-between text-[13px] font-bold text-white/75">
+                    <span>Progress</span>
+                    <span>{done} of {STEP_KEYS.length} steps</span>
+                  </div>
+                  <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-white/15">
+                    <div className="h-full rounded-full bg-accent" style={{ width: `${(done / STEP_KEYS.length) * 100}%` }} />
+                  </div>
+                </div>
+                <Link href={next ? `/portal/academy/${next.k}` : "/portal/academy"} className="btn-accent">
+                  {next ? (next.s === "in_progress" ? "Continue" : "Open") : "View course"} →
+                </Link>
               </div>
-            </aside>
-          </div>
-        )}
+            </section>
+          )}
+
+          <section className="panel flex flex-col p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-lg">Latest session</h2>
+              {unwatched > 0 && <span className="rounded-full bg-accent px-2.5 py-0.5 text-[12px] font-bold text-navy-950">{unwatched} new</span>}
+            </div>
+            {latest ? (
+              <>
+                <p className="mt-3 font-display text-[17px] font-extrabold leading-snug">{latest.title}</p>
+                {latest.held_on && <p className="text-[14px] text-muted">{formatSessionDate(latest.held_on)}</p>}
+                <p className="mt-2 text-[13px] font-bold text-brand-dark">
+                  {[latest.recording_url && "▶ Recording", (latest.slides_path || latest.slides_url) && "Slides"].filter(Boolean).join(" · ")}
+                </p>
+                <div className="mt-auto flex flex-wrap items-center gap-3 pt-4">
+                  <Link href={`/portal/sessions/${latest.id}`} className="btn-primary">
+                    {opened.has(latest.id) ? "Watch again" : "Watch now"}
+                  </Link>
+                  {allSessions.length > 1 && (
+                    <Link href="/portal/sessions" className="text-sm font-bold text-brand-dark hover:underline">
+                      All {allSessions.length} sessions →
+                    </Link>
+                  )}
+                </div>
+              </>
+            ) : (
+              <p className="mt-3 text-[15px] text-muted">Recordings and slides from live sessions will appear here.</p>
+            )}
+          </section>
+
+          <section className="panel p-5 sm:p-6">
+            <h2 className="text-lg">{upcoming.length ? "Coming up" : "My file"}</h2>
+            {upcoming.length ? (
+              <ul className="mt-3 divide-y divide-line">
+                {upcoming.map((u) => (
+                  <li key={u.k} className="flex items-center gap-3 py-2.5">
+                    <span className="w-20 shrink-0 text-[13px] font-extrabold uppercase text-brand-dark">{formatDay(u.date)}</span>
+                    <span className="text-[15px]">{stepTitle(u.k)} opens</span>
+                  </li>
+                ))}
+                <li className="py-2.5 text-[14px] text-muted">Live webinar every Monday. Recordings go up under Sessions.</li>
+              </ul>
+            ) : (
+              <>
+                <p className="mt-3 text-[15px]">
+                  <span className="font-bold text-brand-dark">✓ Approved.</span> Your candidate file has been verified by the WDNI team.
+                </p>
+                {entry.review_note ? <p className="mt-2 whitespace-pre-line text-[15px] text-muted">{entry.review_note as string}</p> : null}
+                <Link href="/portal/file" className="btn-secondary mt-4">View my file</Link>
+              </>
+            )}
+          </section>
+
+          {upcoming.length > 0 && (
+            <section className="panel p-5 sm:p-6">
+              <h2 className="text-lg">My file</h2>
+              <p className="mt-3 text-[15px]"><span className="font-bold text-brand-dark">✓ Approved.</span> Verified by the WDNI team.</p>
+              {entry.review_note ? <p className="mt-2 whitespace-pre-line text-[15px] text-muted">{entry.review_note as string}</p> : null}
+              <Link href="/portal/file" className="btn-secondary mt-4">View my file</Link>
+            </section>
+          )}
+
+          <section className="panel p-5 sm:p-6 lg:hidden">
+            <h2 className="text-lg">Need help?</h2>
+            <ul className="mt-3 space-y-1.5 text-[15px]">
+              <li>Email <a href={`mailto:${CONTACT_EMAIL}`} className="font-bold text-brand-dark underline [overflow-wrap:anywhere]">{CONTACT_EMAIL}</a></li>
+              <li>Call <a href={`tel:${CONTACT_PHONE.replace(/\s/g, "")}`} className="font-bold text-brand-dark underline">{CONTACT_PHONE}</a></li>
+              <li>WhatsApp <a href={`https://wa.me/${CONTACT_WHATSAPP.replace(/\D/g, "")}`} className="font-bold text-brand-dark underline">{CONTACT_WHATSAPP}</a></li>
+            </ul>
+          </section>
+        </div>
       </main>
-    </>
+    </PortalShell>
   );
 }

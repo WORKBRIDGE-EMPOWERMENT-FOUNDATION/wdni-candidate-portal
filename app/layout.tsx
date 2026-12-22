@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Figtree } from "next/font/google";
 import { Suspense } from "react";
 import { AppToaster } from "@/components/AppToaster";
@@ -17,6 +17,9 @@ export const metadata: Metadata = {
   description: "Shortlisted candidates for the Women Drive Nigeria Initiative submit their biodata and documents here.",
   robots: { index: false, follow: false },
 };
+
+// "cover" lets the phone bottom bar sit above the iPhone home indicator (safe-area padding).
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#ffffff" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

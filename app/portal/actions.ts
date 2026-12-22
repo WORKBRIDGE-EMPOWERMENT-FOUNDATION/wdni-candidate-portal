@@ -141,5 +141,6 @@ export async function submitApplication(values: Values, declarationAccepted: boo
   if (error) return { ok: false, error: error.message || "We couldn't submit your application. Please try again." };
 
   revalidatePath("/portal");
+  revalidatePath("/portal/file");
   return { ok: true };
 }

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { PortalHeader } from "@/components/PortalHeader";
+import { PortalShell } from "@/components/PortalShell";
 import { CONTACT_EMAIL } from "@/lib/constants";
 import { CHAPTERS, COURSE, ORIENTATION, STEP_KEYS, WEEKLY_RHYTHM, type StepKey } from "@/lib/academy/content";
 import { computeScore, formatDay, isUnlocked, stepStatus, unlockDate, type StepStatus } from "@/lib/academy/progress";
@@ -29,7 +29,7 @@ export default async function AcademyPage() {
   if (!allowed) {
     return (
       <>
-        <PortalHeader approved={approved} academy={false} />
+        <PortalShell approved={approved} academy={false}>
         <main className="mx-auto max-w-xl px-6 py-20">
           <h1 className="text-2xl">{approved ? "The academy opens soon" : "The academy is for approved candidates"}</h1>
           <p className="mt-3 text-[15px] leading-relaxed text-muted">
@@ -40,6 +40,7 @@ export default async function AcademyPage() {
           </p>
           <Link href="/portal" className="btn-primary mt-6">Go to my file</Link>
         </main>
+        </PortalShell>
       </>
     );
   }
@@ -53,7 +54,7 @@ export default async function AcademyPage() {
 
   return (
     <>
-      <PortalHeader approved academy />
+      <PortalShell approved academy>
       <main className="pb-16">
         <section className="bg-navy-900 text-white">
           <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10">
@@ -197,6 +198,7 @@ export default async function AcademyPage() {
           </div>
         </div>
       </main>
+        </PortalShell>
     </>
   );
 }

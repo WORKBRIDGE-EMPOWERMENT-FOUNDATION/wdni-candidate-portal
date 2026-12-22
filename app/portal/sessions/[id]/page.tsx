@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { PortalHeader } from "@/components/PortalHeader";
+import { PortalShell } from "@/components/PortalShell";
 import { academyVisible } from "@/lib/academy/server";
 import { requireCandidate } from "@/lib/portal";
 import { formatSessionDate, SESSION_BUCKET, SESSION_COLUMNS, toEmbedUrl, type ClassSession } from "@/lib/sessions";
@@ -34,7 +34,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
 
   return (
     <>
-      <PortalHeader approved academy={academy} />
+      <PortalShell approved academy={academy}>
       <main className="mx-auto max-w-4xl px-4 pb-16 pt-6 sm:px-6 lg:pt-8">
         <Link href="/portal/sessions" className="text-sm font-bold text-brand-dark hover:underline">
           ← All sessions
@@ -103,6 +103,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           </p>
         )}
       </main>
+        </PortalShell>
     </>
   );
 }

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { PortalHeader } from "@/components/PortalHeader";
+import { PortalShell } from "@/components/PortalShell";
 import {
   CHAPTERS,
   COURSE,
@@ -60,12 +60,13 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
     const opens = unlockDate(step, settings);
     return (
       <>
-        <PortalHeader approved academy />
+        <PortalShell approved academy>
         <main className="mx-auto max-w-xl px-6 py-20">
           <h1 className="text-2xl">{stepTitle(step)} isn&apos;t open yet</h1>
           <p className="mt-3 text-[15px] text-muted">{opens ? `It opens on ${formatDay(opens)}.` : "The start date will be announced soon."}</p>
           <Link href="/portal/academy" className="btn-primary mt-6">Back to the course</Link>
         </main>
+        </PortalShell>
       </>
     );
   }
@@ -78,7 +79,7 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
   if (step === "orientation") {
     return (
       <>
-        <PortalHeader approved academy />
+        <PortalShell approved academy>
         <main className="mx-auto max-w-3xl px-4 pb-16 pt-6 sm:px-6">
           {back}
           <p className="mt-4 text-[13px] font-bold uppercase tracking-wide text-muted">Week 0</p>
@@ -91,6 +92,7 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
           </div>
           <StepNav step={step} />
         </main>
+        </PortalShell>
       </>
     );
   }
@@ -100,7 +102,7 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
     const score = computeScore(rows);
     return (
       <>
-        <PortalHeader approved academy />
+        <PortalShell approved academy>
         <main className="mx-auto max-w-3xl px-4 pb-16 pt-6 sm:px-6">
           {back}
           <p className="mt-4 text-[13px] font-bold uppercase tracking-wide text-muted">Week 6</p>
@@ -159,6 +161,7 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
           </div>
           <StepNav step={step} />
         </main>
+        </PortalShell>
       </>
     );
   }
@@ -181,7 +184,7 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
 
   return (
     <>
-      <PortalHeader approved academy />
+      <PortalShell approved academy>
       <main className="mx-auto max-w-3xl px-4 pb-16 pt-6 sm:px-6">
         {back}
         <p className="mt-4 text-[13px] font-bold uppercase tracking-wide text-muted">Week {c.week} · Chapter {c.week}</p>
@@ -267,6 +270,7 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
 
         <StepNav step={step} />
       </main>
+        </PortalShell>
     </>
   );
 }
