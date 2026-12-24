@@ -64,7 +64,7 @@ export default async function EditSessionPage({ params }: { params: Promise<{ id
             {session.published ? "Published: approved candidates can see this." : "Draft: hidden from candidates."}
           </p>
         </div>
-        <section className="panel p-5 sm:p-6">
+        <section id="attendance" className="panel scroll-mt-6 p-5 sm:p-6">
           <h2 className="text-xl">Attended live</h2>
           <p className="mt-1 text-[14px] text-muted">
             For the team&apos;s reference: tick who joined the session live, or paste the attendance list. Candidates don&apos;t see this.

@@ -85,7 +85,11 @@ export default async function AdminSessionsPage({ searchParams }: { searchParams
                       .filter(Boolean)
                       .join(" · ") || "Empty"}
                   </td>
-                  <td className="px-4 py-3">{attendedBy.get(s.id) ?? <span className="text-muted">—</span>}</td>
+                  <td className="px-4 py-3">
+                    <Link href={`/admin/sessions/${s.id}#attendance`} className="font-bold text-brand-dark hover:underline">
+                      {attendedBy.get(s.id) ?? 0}<span className="font-normal text-muted"> · view</span>
+                    </Link>
+                  </td>
                   <td className="px-4 py-3">
                     <span className="flex items-center gap-2">
                       <span className="h-1.5 w-16 overflow-hidden rounded-full bg-mist">

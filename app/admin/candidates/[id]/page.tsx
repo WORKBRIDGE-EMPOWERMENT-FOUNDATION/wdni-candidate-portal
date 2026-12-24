@@ -30,6 +30,14 @@ export default async function CandidatePage({ params }: { params: Promise<{ id: 
     .eq("shortlist_id", id)
     .maybeSingle();
 
+  const [{ data: sessions }, { data: attendedRows }, { data: viewedRows }] = await Promise.all([
+    supabase.from("class_sessions").select("id, title, held_on").eq("published", true).order("held_on", { ascending: false, nullsFirst: false }),
+    supabase.from("class_session_attendance").select("session_id").eq("shortlist_id", id),
+    supabase.from("class_session_views").select("session_id").eq("shortlist_id", id),
+  ]);
+  const attendedSet = new Set((attendedRows ?? []).map((r) => r.session_id as string));
+  const viewedSet = new Set((viewedRows ?? []).map((r) => r.session_id as string));
+
   const submission = one(entry.submissions) as Record<string, unknown> | null;
   const docs = (entry.documents ?? []) as { doc_type: string; storage_path: string; file_name: string | null }[];
   const status = entry.status as CandidateStatus;
@@ -98,6 +106,29 @@ export default async function CandidatePage({ params }: { params: Promise<{ id: 
             status={status}
             note={(entry.review_note as string | null) ?? ""}
           />
+
+          {status === "approved" && (sessions ?? []).length > 0 && (
+            <section className="panel space-y-3 p-5">
+              <h2 className="text-lg">Sessions</h2>
+              <ul className="space-y-2 text-[14px]">
+                {(sessions ?? []).map((ss) => {
+                  const live = attendedSet.has(ss.id);
+                  const viewed = viewedSet.has(ss.id);
+                  return (
+                    <li key={ss.id} className="flex items-start justify-between gap-3">
+                      <Link href={`/admin/sessions/${ss.id}`} className="min-w-0 font-semibold hover:underline">
+                        {ss.title}
+                        {ss.held_on && <span className="block text-[12px] font-normal text-muted">{formatSessionDate(ss.held_on)}</span>}
+                      </Link>
+                      <span className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-bold ${live ? "bg-brand-50 text-brand-dark" : viewed ? "bg-accent-soft text-ink" : "bg-orange-50 text-orange-800"}`}>
+                        {live ? "Attended live" : viewed ? "Opened recording" : "Missed"}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
 
           <section id="pretraining" className="panel scroll-mt-6 space-y-3 p-5">
             <div className="flex items-center justify-between gap-2">
