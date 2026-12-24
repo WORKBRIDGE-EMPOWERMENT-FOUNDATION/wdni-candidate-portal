@@ -2,7 +2,7 @@ import { Icon } from "@/components/Icon";
 import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
 import { paginate, Pagination } from "@/components/Pagination";
-import { ANSWERS } from "@/lib/academy/answers";
+import { MAX_ATTEMPTS, ANSWERS } from "@/lib/academy/answers";
 import { CHAPTERS, CHAPTER_KEYS, FINAL, ORIENTATION, STEP_KEYS, type StepKey } from "@/lib/academy/content";
 import {
   computeScore, formatDay, isUnlocked, lagosToday, PROGRESS_COLUMNS, stepStatus, unlockDate, type ProgressRow, type StepStatus,
@@ -522,7 +522,7 @@ function ContentTab() {
   return (
     <div className="space-y-3">
       <p className="text-[15px] text-muted">
-        What learners see, plus the answer key. The answer key is for the team only. Candidates see an answer only after submitting the quiz.
+        What learners see, plus the answer key. The answer key is for the team only. Candidates see the correct answers only after they pass a quiz or use all their attempts.
       </p>
       <details className="panel p-5">
         <summary className="cursor-pointer text-lg font-extrabold">Week 0 · {ORIENTATION.title.replace("Before Chapter 1: ", "")}</summary>
@@ -551,8 +551,11 @@ function ContentTab() {
               <p><strong>Reflection:</strong> {c.reflection}</p>
             </div>
             <div>
-              <h3 className="font-extrabold">Question bank and answer key</h3>
-              <p className="text-[13px] text-muted">Learners get 5 of these 10 per attempt (up to 2 safety questions), in a random order. 1–5 are from the guide; 6–10 were added.</p>
+              <h3 className="font-extrabold">Quiz and answer key</h3>
+              <p className="text-[13px] text-muted">
+                The same five questions from the guide for everyone, {MAX_ATTEMPTS} attempts each, best score counts. Pass: 4 of 5 with every
+                safety question right. Before that, wrong answers show a hint, not the answer.
+              </p>
               <ol className="mt-2 space-y-3">
                 {c.quiz.map((q, i) => {
                   const key = ANSWERS[q.id];

@@ -15,7 +15,7 @@ import {
   type StepKey,
 } from "@/lib/academy/content";
 import { computeScore, formatDay, learnerAccess, type ProgressRow } from "@/lib/academy/progress";
-import { pickQuiz } from "@/lib/academy/answers";
+import { chapterQuiz, MAX_ATTEMPTS, quizPassed, reviewAttempt } from "@/lib/academy/answers";
 import { getLearner } from "@/lib/academy/server";
 import { formatSessionDate } from "@/lib/sessions";
 import { PRACTICE_BY_CHAPTER } from "@/lib/academy/practice";
@@ -168,7 +168,7 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
                   <Link href={`/portal/academy/${k}#quiz`} className="font-bold underline">Chapter {k.slice(2)}</Link>
                 </span>
               ))}
-              . Retake the quiz before you finish.
+              . Retake the quiz before you finish, or ask the team for another try if you’ve used all your attempts.
             </p>
           )}
 
@@ -188,7 +188,7 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
 
   // ---------- Chapters 1–5 ----------
   const c = chapterByKey(step)!;
-  const [{ data: recordings }, { data: feedback }, { data: myQuestions }] = await Promise.all([
+  const [{ data: recordings }, { data: feedback }, { data: myQuestions }, { data: lastAttempt }] = await Promise.all([
     supabase
       .from("class_sessions")
       .select("id, title, held_on")
@@ -197,7 +197,15 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
       .order("held_on", { ascending: false }),
     supabase.from("academy_feedback").select("rating, comment").eq("step", step).maybeSingle(),
     supabase.from("academy_questions").select("id, question, answer, created_at").eq("step", step).order("created_at"),
+    supabase.from("academy_quiz_attempts").select("question_ids, answers").eq("step", step).order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
+  // Same five questions on every attempt. Answers are revealed once she passes or runs out of attempts.
+  const attemptsUsed = row?.quiz_attempts ?? 0;
+  const passed = Boolean(row?.quiz_submitted_at) && quizPassed(row?.quiz_score, row?.quiz_safety_misses);
+  const finished = passed || attemptsUsed >= MAX_ATTEMPTS;
+  const review = finished
+    ? reviewAttempt(c.key, row?.quiz_question_ids ?? null, row?.quiz_answers ?? null, true)
+    : reviewAttempt(c.key, lastAttempt?.question_ids ?? null, lastAttempt?.answers ?? null, false);
   const practice = PRACTICE_BY_CHAPTER[step];
   const readText = [
     `Chapter ${c.week}. ${c.title}.`,
@@ -281,12 +289,20 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
 
         <section id="quiz" className="scroll-mt-16 pt-10">
           <h2 className="text-2xl">Knowledge check</h2>
-          <p className="mt-1 text-[15px] text-muted">Five questions from a bank of ten. You&apos;ll see the right answers and why straight away, and each retake gives you a new mix.</p>
+          <p className="mt-1 text-[15px] text-muted">
+            Five questions, {MAX_ATTEMPTS} attempts. After each try you&apos;ll see what you got right and wrong; the correct
+            answers appear once you pass (4 out of 5, with every safety question right) or use your last attempt. Your best score counts.
+          </p>
           <div className="panel mt-4 p-5 sm:p-6">
             <Quiz
               step={step}
-              questions={pickQuiz(c.key)}
-              latest={row?.quiz_submitted_at ? { score: row.quiz_score ?? 0, attempts: row.quiz_attempts, safetyMisses: row.quiz_safety_misses?.length ?? 0 } : null}
+              questions={chapterQuiz(c.key)}
+              attemptsUsed={attemptsUsed}
+              maxAttempts={MAX_ATTEMPTS}
+              best={row?.quiz_submitted_at ? { score: row.quiz_score ?? 0, safetyMisses: row.quiz_safety_misses?.length ?? 0 } : null}
+              passed={passed}
+              finished={finished}
+              review={review}
             />
           </div>
         </section>

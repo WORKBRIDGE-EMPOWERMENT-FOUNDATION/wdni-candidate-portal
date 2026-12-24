@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { markQuiz, type QuizResult } from "@/lib/academy/answers";
+import { chapterQuiz, MAX_ATTEMPTS, markQuiz, quizPassed, QUIZ_LENGTH } from "@/lib/academy/answers";
 import { fieldsFor, isChapterKey, isStepKey, stepTitle, type StepKey } from "@/lib/academy/content";
 import { hasAccess, learnerAccess, PROGRESS_COLUMNS, type ProgressRow } from "@/lib/academy/progress";
 import { getAcademySettings } from "@/lib/academy/server";
@@ -89,51 +89,63 @@ export async function saveStepForm(
   return { ok: part === "reflection" ? "Reflection submitted." : "Submitted. You can still edit it." };
 }
 
-export type QuizState = { error?: string; result?: QuizResult; picked?: number[] } | null;
+export type QuizState = { error?: string; score?: number; total?: number; passed?: boolean; attemptsLeft?: number } | null;
 
+/**
+ * Marks an attempt. Everyone answers the same five questions; each learner gets MAX_ATTEMPTS tries
+ * (HR can allow more). The best attempt is what counts and what the progress row keeps.
+ */
 export async function submitQuiz(step: StepKey, _prev: QuizState, formData: FormData): Promise<QuizState> {
   const who = await learnerFor(step);
   if ("error" in who) return { error: who.error };
   if (!isChapterKey(step)) return { error: "This step has no quiz." };
 
-  const ids: string[] = [];
   const picked: number[] = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < QUIZ_LENGTH; i++) {
     const v = String(formData.get(`q${i}`) ?? "");
     if (!/^[0-2]$/.test(v)) return { error: `Choose an answer for question ${i + 1}.` };
     picked.push(Number(v));
-    ids.push(String(formData.get(`qid${i}`) ?? ""));
   }
-  const result = markQuiz(step, ids, picked);
+  const result = markQuiz(step, picked);
   if (!result) return { error: "This quiz has changed. Reload the page and try again." };
 
   const service = createAdminClient();
   const { data: existing } = await service
     .from("academy_progress")
-    .select("quiz_attempts")
+    .select("quiz_attempts, quiz_score, quiz_safety_misses, quiz_submitted_at")
     .eq("shortlist_id", who.shortlistId)
     .eq("step", step)
     .maybeSingle();
 
+  const used = existing?.quiz_attempts ?? 0;
+  if (existing?.quiz_submitted_at && quizPassed(existing.quiz_score, existing.quiz_safety_misses)) {
+    return { error: "You've already passed this quiz." };
+  }
+  if (used >= MAX_ATTEMPTS) return { error: `You've used all ${MAX_ATTEMPTS} attempts. Ask the WDNI team if you need another try.` };
+
+  // Best attempt wins: higher score, then fewer safety misses (a tie goes to the newer attempt).
+  const isBest =
+    !existing?.quiz_submitted_at ||
+    result.score > (existing.quiz_score ?? 0) ||
+    (result.score === (existing.quiz_score ?? 0) && result.safetyMisses.length <= (existing.quiz_safety_misses?.length ?? 0));
+
   const now = new Date().toISOString();
+  const row: Record<string, unknown> = { shortlist_id: who.shortlistId, step, quiz_attempts: used + 1, quiz_submitted_at: now };
+  if (isBest) {
+    Object.assign(row, {
+      quiz_question_ids: chapterQuiz(step).map((q) => q.id),
+      quiz_answers: picked,
+      quiz_score: result.score,
+      quiz_safety_misses: result.safetyMisses,
+    });
+  }
+
   const [{ error }] = await Promise.all([
-    service.from("academy_progress").upsert(
-      {
-        shortlist_id: who.shortlistId,
-        step,
-        quiz_question_ids: ids,
-        quiz_answers: picked,
-        quiz_score: result.score,
-        quiz_attempts: (existing?.quiz_attempts ?? 0) + 1,
-        quiz_safety_misses: result.safetyMisses,
-        quiz_submitted_at: now,
-      },
-      { onConflict: "shortlist_id,step" },
-    ),
+    service.from("academy_progress").upsert(row, { onConflict: "shortlist_id,step" }),
     service.from("academy_quiz_attempts").insert({
       shortlist_id: who.shortlistId,
       step,
-      question_ids: ids,
+      question_ids: chapterQuiz(step).map((q) => q.id),
       answers: picked,
       score: result.score,
       safety_misses: result.safetyMisses,
@@ -142,7 +154,12 @@ export async function submitQuiz(step: StepKey, _prev: QuizState, formData: Form
   if (error) return { error: "Your answers weren't saved. Check your connection and try again." };
 
   revalidate(step);
-  return { result, picked };
+  return {
+    score: result.score,
+    total: result.total,
+    passed: quizPassed(result.score, result.safetyMisses),
+    attemptsLeft: MAX_ATTEMPTS - (used + 1),
+  };
 }
 
 /** "Was this chapter helpful?" One rating per learner per step; saving again updates it. */

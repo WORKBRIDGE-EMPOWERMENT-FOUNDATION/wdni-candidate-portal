@@ -4,10 +4,10 @@ import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/ActionForm";
 import { CHAPTERS, FINAL, ORIENTATION, type Field, type StepKey } from "@/lib/academy/content";
 import { computeScore, PROGRESS_COLUMNS, type ProgressRow } from "@/lib/academy/progress";
-import { questionText } from "@/lib/academy/answers";
+import { MAX_ATTEMPTS, questionText, quizPassed } from "@/lib/academy/answers";
 import { requireAdmin } from "@/lib/auth";
 import { formatDateTime } from "@/lib/constants";
-import { reviewStep, setCompletion } from "../actions";
+import { allowMoreAttempts, reviewStep, setCompletion } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -114,12 +114,27 @@ export default async function AcademyLearnerPage({ params }: { params: Promise<{
                 <>
                   <p className="mt-2 text-[15px]">
                     <strong>Quiz:</strong>{" "}
-                    {r.quiz_submitted_at ? `${r.quiz_score}/5 latest` : "not taken"}
-                    {tries.length > 1 && <span className="text-muted"> · attempts: {tries.join(", ")}</span>}
+                    {r.quiz_submitted_at
+                      ? `best ${r.quiz_score}/5 · ${quizPassed(r.quiz_score, r.quiz_safety_misses) ? "passed" : "not passed yet"} · ${r.quiz_attempts} of ${MAX_ATTEMPTS} attempts used`
+                      : "not taken"}
+                    {tries.length > 1 && <span className="text-muted"> · scores so far: {tries.join(", ")}</span>}
                     {r.quiz_safety_misses?.length ? (
                       <span className="mt-1 flex items-start gap-1.5 font-semibold text-orange-700"><Icon name="alert" className="mt-0.5 h-4 w-4" />Safety question wrong: {r.quiz_safety_misses.map(questionText).join(" · ")}</span>
                     ) : null}
                   </p>
+                  {r.quiz_submitted_at && r.quiz_attempts >= MAX_ATTEMPTS && !quizPassed(r.quiz_score, r.quiz_safety_misses) && (
+                    <ActionForm action={allowMoreAttempts.bind(null, id, c.key)} submitLabel="Allow more attempts" buttonClassName="btn-secondary"
+                      className="mt-3 flex flex-wrap items-end gap-3 rounded-lg bg-mist p-3">
+                      <label className="text-[14px]">
+                        <span className="field-label">She has used all {MAX_ATTEMPTS} attempts without passing. Give her:</span>
+                        <select name="extra" defaultValue="1" className="input mt-1 w-auto">
+                          <option value="1">1 more attempt</option>
+                          <option value="2">2 more attempts</option>
+                          <option value={MAX_ATTEMPTS}>{MAX_ATTEMPTS} more attempts</option>
+                        </select>
+                      </label>
+                    </ActionForm>
+                  )}
                   <h3 className="mt-4 text-[15px] font-extrabold">{c.checkpoint.title} {r.checkpoint_submitted_at ? <Icon name="checkCircle" className="ml-1 h-4 w-4 align-[-3px] text-brand" label="Submitted" /> : <span className="text-muted">(draft)</span>}</h3>
                   <div className="mt-2"><Answers fields={c.checkpoint.fields} values={r.checkpoint} /></div>
                   <h3 className="mt-4 text-[15px] font-extrabold">Reflection {r.reflection_submitted_at ? <Icon name="checkCircle" className="ml-1 h-4 w-4 align-[-3px] text-brand" label="Submitted" /> : null}</h3>

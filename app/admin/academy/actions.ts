@@ -1,8 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { MAX_ATTEMPTS, quizPassed } from "@/lib/academy/answers";
 import { newCertificateNo } from "@/lib/academy/certificate";
-import { isStepKey } from "@/lib/academy/content";
+import { isChapterKey, isStepKey } from "@/lib/academy/content";
 import { requireAdmin } from "@/lib/auth";
 import type { FormState } from "../actions";
 
@@ -104,4 +105,28 @@ export async function answerQuestion(id: number, _prev: FormState, formData: For
   if (error) return { error: error.message };
   refresh();
   return { ok: "Answer sent. The learner sees it on that chapter." };
+}
+
+/** Gives a learner who has used all her quiz attempts some more. Her best score so far is kept. */
+export async function allowMoreAttempts(shortlistId: string, step: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const { supabase } = await requireAdmin();
+  if (!isChapterKey(step)) return { error: "Unknown chapter." };
+  const extra = Number(formData.get("extra"));
+  if (![1, 2, MAX_ATTEMPTS].includes(extra)) return { error: "Choose how many attempts to give." };
+  const { data: row } = await supabase
+    .from("academy_progress")
+    .select("quiz_attempts, quiz_score, quiz_safety_misses, quiz_submitted_at")
+    .eq("shortlist_id", shortlistId)
+    .eq("step", step)
+    .maybeSingle();
+  if (!row?.quiz_submitted_at) return { error: "She hasn't taken this quiz yet." };
+  if (quizPassed(row.quiz_score, row.quiz_safety_misses)) return { error: "She has already passed this quiz." };
+  const { error } = await supabase
+    .from("academy_progress")
+    .update({ quiz_attempts: Math.max(0, MAX_ATTEMPTS - extra) })
+    .eq("shortlist_id", shortlistId)
+    .eq("step", step);
+  if (error) return { error: `Not saved: ${error.message}` };
+  refresh(shortlistId);
+  return { ok: `Done. She now has ${extra} ${extra === 1 ? "attempt" : "attempts"} on this quiz.` };
 }
