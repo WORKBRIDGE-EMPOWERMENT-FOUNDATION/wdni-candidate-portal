@@ -26,6 +26,8 @@ function Answers({ fields, values }: { fields: Field[]; values: Record<string, s
   );
 }
 
+const wordCount = (t: string | null | undefined) => (t ?? "").trim().split(/\s+/).filter(Boolean).length;
+
 function Review({ id, step, row, reflection = true }: { id: string; step: StepKey; row: ProgressRow; reflection?: boolean }) {
   const state = reviewState(step, row);
   const note =
@@ -36,7 +38,11 @@ function Review({ id, step, row, reflection = true }: { id: string; step: StepKe
   return (
     <ReviewForm action={reviewStep.bind(null, id, step)} reflection={reflection} checkpointScore={row.hr_checkpoint_score}
       reflectionScore={row.hr_reflection_score} feedback={row.hr_feedback} state={state} stateNote={note}
-      safetyOpen={Boolean(row.quiz_safety_misses?.length)} />
+      safetyOpen={Boolean(row.quiz_safety_misses?.length)}
+      words={{
+        blueprint: Object.values(row.checkpoint ?? {}).filter((v) => v !== "yes").reduce((n, v) => n + wordCount(v), 0),
+        reflection: reflection ? wordCount(row.reflection) : null,
+      }} />
   );
 }
 
