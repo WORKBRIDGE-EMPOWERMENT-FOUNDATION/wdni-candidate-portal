@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { chapterQuiz, MAX_ATTEMPTS, markQuiz, quizPassed, QUIZ_LENGTH } from "@/lib/academy/answers";
 import { fieldsFor, isChapterKey, isStepKey, stepTitle, type StepKey } from "@/lib/academy/content";
-import { hasAccess, learnerAccess, PROGRESS_COLUMNS, type ProgressRow } from "@/lib/academy/progress";
+import { hasAccess, learnerAccess, PROGRESS_COLUMNS, quizLocked, type ProgressRow } from "@/lib/academy/progress";
 import { getAcademySettings } from "@/lib/academy/server";
 import { requireCandidate } from "@/lib/portal";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -13,12 +13,12 @@ export type SaveState = { ok?: string; error?: string; missing?: string[] } | nu
 const MAX_FIELD = 4000;
 
 /** Who is saving, and are they allowed to work on this step right now? */
-async function learnerFor(step: string): Promise<{ shortlistId: string } | { error: string }> {
-  return learnerForStep(step, true);
-}
-
-/** `submitting`: a quiz, blueprint or reflection, which is refused once HR has reviewed the step. */
-async function learnerForStep(step: string, submitting: boolean): Promise<{ shortlistId: string } | { error: string }> {
+/**
+ * Who is acting, and may they do this on this step now? `kind`: "written" (blueprint/reflection) is refused
+ * once HR has approved the step; "quiz" too, unless a safety question is still wrong; "other" (feedback,
+ * questions) is always allowed on an open step.
+ */
+async function learnerFor(step: string, kind: "written" | "quiz" | "other"): Promise<{ shortlistId: string } | { error: string }> {
   if (!isStepKey(step)) return { error: "Unknown course step." };
   const { supabase, shortlistId, status } = await requireCandidate();
   if (status !== "approved") return { error: "The academy is for approved candidates." };
@@ -34,7 +34,8 @@ async function learnerForStep(step: string, submitting: boolean): Promise<{ shor
         : "This part of the course hasn't opened yet.",
     };
   }
-  if (submitting && progress.find((r) => r.step === step)?.reviewed_at) {
+  const row = progress.find((r) => r.step === step);
+  if ((kind === "written" && row?.reviewed_at) || (kind === "quiz" && quizLocked(row))) {
     return { error: "The WDNI team has already reviewed this part, so your answers are locked. Ask the team if something needs changing." };
   }
   return { shortlistId };
@@ -52,7 +53,7 @@ export async function saveStepForm(
   _prev: SaveState,
   formData: FormData,
 ): Promise<SaveState> {
-  const who = await learnerFor(step);
+  const who = await learnerFor(step, "written");
   if ("error" in who) return { error: who.error };
 
   const fields = fieldsFor(step, part);
@@ -74,12 +75,14 @@ export async function saveStepForm(
   const service = createAdminClient();
   const { data: existing } = await service
     .from("academy_progress")
-    .select("checkpoint_submitted_at, reflection_submitted_at")
+    .select("*")
     .eq("shortlist_id", who.shortlistId)
     .eq("step", step)
     .maybeSingle();
 
   const row: Record<string, unknown> = { shortlist_id: who.shortlistId, step };
+  // A complete resubmission after "send back for changes" puts the step back in HR's review queue.
+  if (complete && existing?.changes_requested_at) row.changes_requested_at = null;
   if (part === "checkpoint") {
     row.checkpoint = values;
     row.checkpoint_submitted_at = complete ? (existing?.checkpoint_submitted_at ?? new Date().toISOString()) : null;
@@ -95,6 +98,7 @@ export async function saveStepForm(
   if (!complete) {
     return { ok: "Draft saved. Fill in the remaining required answers to submit.", missing };
   }
+  if (existing?.changes_requested_at) return { ok: "Updated and sent back to the WDNI team for review. Thank you!" };
   return { ok: part === "reflection" ? "Reflection submitted." : "Submitted. You can still edit it." };
 }
 
@@ -105,7 +109,7 @@ export type QuizState = { error?: string; score?: number; total?: number; passed
  * (HR can allow more). The best attempt is what counts and what the progress row keeps.
  */
 export async function submitQuiz(step: StepKey, _prev: QuizState, formData: FormData): Promise<QuizState> {
-  const who = await learnerFor(step);
+  const who = await learnerFor(step, "quiz");
   if ("error" in who) return { error: who.error };
   if (!isChapterKey(step)) return { error: "This step has no quiz." };
 
@@ -173,7 +177,7 @@ export async function submitQuiz(step: StepKey, _prev: QuizState, formData: Form
 
 /** "Was this chapter helpful?" One rating per learner per step; saving again updates it. */
 export async function saveFeedback(step: StepKey, _prev: SaveState, formData: FormData): Promise<SaveState> {
-  const who = await learnerForStep(step, false);
+  const who = await learnerFor(step, "other");
   if ("error" in who) return { error: who.error };
   const rating = Number(formData.get("rating"));
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) return { error: "Choose a rating from 1 to 5." };
@@ -189,7 +193,7 @@ export async function saveFeedback(step: StepKey, _prev: SaveState, formData: Fo
 
 /** "Ask the team": a question about this chapter, answered by HR in the console. */
 export async function askQuestion(step: StepKey, _prev: SaveState, formData: FormData): Promise<SaveState> {
-  const who = await learnerForStep(step, false);
+  const who = await learnerFor(step, "other");
   if ("error" in who) return { error: who.error };
   const question = String(formData.get("question") ?? "").trim();
   if (question.length < 5) return { error: "Please write your question." };

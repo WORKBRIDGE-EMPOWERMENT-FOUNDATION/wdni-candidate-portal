@@ -3,11 +3,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/ActionForm";
 import { CHAPTERS, FINAL, ORIENTATION, type Field, type StepKey } from "@/lib/academy/content";
-import { computeScore, PROGRESS_COLUMNS, type ProgressRow } from "@/lib/academy/progress";
+import { computeScore, PROGRESS_COLUMNS, reviewState, type ProgressRow } from "@/lib/academy/progress";
 import { MAX_ATTEMPTS, questionText, quizPassed } from "@/lib/academy/answers";
 import { requireAdmin } from "@/lib/auth";
 import { formatDateTime } from "@/lib/constants";
 import { allowMoreAttempts, reviewStep, setCompletion } from "../actions";
+import { ReviewForm } from "./ReviewForm";
 
 export const dynamic = "force-dynamic";
 
@@ -25,45 +26,17 @@ function Answers({ fields, values }: { fields: Field[]; values: Record<string, s
   );
 }
 
-function ReviewForm({ id, step, row, reflection = true }: { id: string; step: StepKey; row: ProgressRow; reflection?: boolean }) {
+function Review({ id, step, row, reflection = true }: { id: string; step: StepKey; row: ProgressRow; reflection?: boolean }) {
+  const state = reviewState(step, row);
+  const note =
+    state === "approved" ? `Approved ${formatDateTime(row.reviewed_at)}`
+      : state === "changes" ? `Sent back ${formatDateTime(row.changes_requested_at ?? null)}`
+      : state === "waiting" ? "Waiting for review"
+      : "Not finished yet";
   return (
-    <ActionForm action={reviewStep.bind(null, id, step)} submitLabel="Save review" buttonClassName="btn-secondary"
-      className="mt-4 space-y-3 rounded-lg bg-mist p-4">
-      <div className="flex flex-wrap gap-4">
-        <label className="text-[14px]">
-          <span className="field-label block">Blueprint score (0–4)</span>
-          <select name="hr_checkpoint_score" defaultValue={row.hr_checkpoint_score ?? "auto"} className="input mt-1 w-44">
-            <option value="auto">Auto (4 if submitted)</option>
-            {[4, 3, 2, 1, 0].map((n) => <option key={n} value={n}>{n}</option>)}
-          </select>
-        </label>
-        {reflection && (
-          <label className="text-[14px]">
-            <span className="field-label block">Reflection (0–2)</span>
-            <select name="hr_reflection_score" defaultValue={row.hr_reflection_score ?? "auto"} className="input mt-1 w-44">
-              <option value="auto">Auto (2 if submitted)</option>
-              {[2, 1, 0].map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
-          </label>
-        )}
-      </div>
-      <label className="block">
-        <span className="field-label">Feedback to the learner</span>
-        <textarea name="hr_feedback" rows={2} defaultValue={row.hr_feedback ?? ""} className="input mt-1" placeholder="Shown on this chapter in their portal" />
-      </label>
-      <label className="flex items-start gap-2 text-[14px]">
-        <input type="checkbox" name="reopen" className="mt-1 accent-brand" />
-        <span>
-          <span className="font-bold">Reopen for changes</span>
-          <span className="block text-[13px] text-muted">
-            Saving a review locks her quiz and answers for this part. Tick this to save your marks and feedback but let her edit and resubmit.
-          </span>
-        </span>
-      </label>
-      <p className="text-[12px] text-muted">
-        {row.reviewed_at ? `Reviewed and locked ${formatDateTime(row.reviewed_at)}` : row.hr_feedback || row.hr_checkpoint_score != null ? "Open for changes (not locked)" : "Not reviewed yet"}
-      </p>
-    </ActionForm>
+    <ReviewForm action={reviewStep.bind(null, id, step)} reflection={reflection} checkpointScore={row.hr_checkpoint_score}
+      reflectionScore={row.hr_reflection_score} feedback={row.hr_feedback} state={state} stateNote={note}
+      safetyOpen={Boolean(row.quiz_safety_misses?.length)} />
   );
 }
 
@@ -116,7 +89,7 @@ export default async function AcademyLearnerPage({ params }: { params: Promise<{
                     r.reflection_submitted_at ? "Reflection done" : "No reflection",
                   ].join(" · ")}
                   {r?.quiz_safety_misses?.length ? <Icon name="alert" className="ml-1.5 h-4 w-4 align-[-3px] text-orange-600" label="Safety question wrong" /> : null}
-                  {r?.reviewed_at ? " · reviewed" : ""}
+                  {r ? { approved: " · approved", changes: " · sent back", waiting: " · waiting for review", not_ready: "" }[reviewState(c.key, r)] : ""}
                 </span>
               </summary>
               {!r ? (
@@ -151,7 +124,7 @@ export default async function AcademyLearnerPage({ params }: { params: Promise<{
                   <h3 className="mt-4 text-[15px] font-extrabold">Reflection {r.reflection_submitted_at ? <Icon name="checkCircle" className="ml-1 h-4 w-4 align-[-3px] text-brand" label="Submitted" /> : null}</h3>
                   <p className="mt-1 text-[13px] text-muted">{c.reflection}</p>
                   <p className="mt-1 whitespace-pre-line text-[15px]">{r.reflection || <span className="text-muted">Not written yet.</span>}</p>
-                  <ReviewForm id={id} step={c.key} row={r} />
+                  <Review id={id} step={c.key} row={r} />
                 </>
               )}
             </details>
@@ -161,7 +134,7 @@ export default async function AcademyLearnerPage({ params }: { params: Promise<{
         <section className="panel p-5">
           <h2 className="text-lg">Week 6: final blueprint</h2>
           <div className="mt-3"><Answers fields={FINAL.fields} values={by.get("final")?.checkpoint ?? null} /></div>
-          {by.get("final") && <ReviewForm id={id} step="final" row={by.get("final")!} reflection={false} />}
+          {by.get("final") && <Review id={id} step="final" row={by.get("final")!} reflection={false} />}
         </section>
       </div>
 

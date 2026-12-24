@@ -34,12 +34,15 @@ export type ProgressRow = {
   hr_checkpoint_score: number | null;
   hr_reflection_score: number | null;
   hr_feedback: string | null;
+  /** Set when HR sends the step back for changes (column added by 2026-12-24-review-changes.sql). */
+  changes_requested_at?: string | null;
   reviewed_at: string | null;
   updated_at: string;
 };
 
-export const PROGRESS_COLUMNS =
-  "shortlist_id, step, checkpoint, checkpoint_submitted_at, reflection, reflection_submitted_at, quiz_question_ids, quiz_answers, quiz_score, quiz_attempts, quiz_safety_misses, quiz_submitted_at, hr_checkpoint_score, hr_reflection_score, hr_feedback, reviewed_at, updated_at";
+// "*" so newer columns (such as changes_requested_at) are picked up once their migration runs, and their
+// absence before then never breaks the academy.
+export const PROGRESS_COLUMNS = "*";
 
 export function hasAccess(settings: AcademySettings, shortlistId: string) {
   if (settings.mode === "live") return true;
@@ -166,4 +169,19 @@ export function computeScore(rows: ProgressRow[]) {
     gate,
     meetsStandard: Object.values(gate).every(Boolean),
   };
+}
+
+export type ReviewState = "not_ready" | "waiting" | "changes" | "approved";
+
+/** Where a step stands in HR review. A step is ready for review once the learner has finished it. */
+export function reviewState(step: StepKey, row: ProgressRow | undefined): ReviewState {
+  if (!row || step === "orientation") return "not_ready"; // orientation isn't marked
+  if (row.reviewed_at) return "approved";
+  if (row.changes_requested_at) return "changes";
+  return stepStatus(step, row, true) === "done" ? "waiting" : "not_ready";
+}
+
+/** A reviewed step locks the quiz too, except while a safety question is still wrong (she must be able to fix it). */
+export function quizLocked(row: ProgressRow | undefined) {
+  return Boolean(row?.reviewed_at) && !row?.quiz_safety_misses?.length;
 }

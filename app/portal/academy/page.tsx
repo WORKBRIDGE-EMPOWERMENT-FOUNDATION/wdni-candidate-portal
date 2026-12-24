@@ -177,7 +177,13 @@ export default async function AcademyPage() {
                         </span>
                         <span className={row?.checkpoint_submitted_at ? "text-brand-dark" : ""}><Icon name={row?.checkpoint_submitted_at ? "checkCircle" : "circle"} className="mr-1 h-3.5 w-3.5 align-[-2px]" /> Blueprint</span>
                         <span className={row?.reflection_submitted_at ? "text-brand-dark" : ""}><Icon name={row?.reflection_submitted_at ? "checkCircle" : "circle"} className="mr-1 h-3.5 w-3.5 align-[-2px]" /> Reflection</span>
-                        {row?.hr_feedback && <span className="inline-flex items-center gap-1 text-accent-dark"><Icon name="alert" className="h-3.5 w-3.5" />Feedback from the team</span>}
+                        {row?.changes_requested_at && !row.reviewed_at ? (
+                          <span className="inline-flex items-center gap-1 text-orange-800"><Icon name="alert" className="h-3.5 w-3.5" />Update requested</span>
+                        ) : row?.reviewed_at ? (
+                          <span className="inline-flex items-center gap-1 text-brand-dark"><Icon name="checkCircle" className="h-3.5 w-3.5" />Approved</span>
+                        ) : row?.hr_feedback ? (
+                          <span className="inline-flex items-center gap-1 text-accent-dark"><Icon name="alert" className="h-3.5 w-3.5" />Feedback from the team</span>
+                        ) : null}
                       </p>
                     )}
                   </div>

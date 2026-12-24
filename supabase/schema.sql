@@ -761,3 +761,8 @@ notify pgrst, 'reload schema';
 -- Null = held, no date announced yet.
 alter table public.academy_settings add column if not exists certificates_from date;
 notify pgrst, 'reload schema';
+
+-- ---------- Review: send back for changes
+-- Set when HR sends a step back with feedback; cleared when the learner resubmits it complete or HR approves.
+alter table public.academy_progress add column if not exists changes_requested_at timestamptz;
+notify pgrst, 'reload schema';

@@ -5,7 +5,7 @@ import { paginate, Pagination } from "@/components/Pagination";
 import { MAX_ATTEMPTS, ANSWERS, HINTS } from "@/lib/academy/answers";
 import { CHAPTERS, CHAPTER_KEYS, FINAL, ORIENTATION, STEP_KEYS, type StepKey } from "@/lib/academy/content";
 import {
-  certificatesReleased, computeScore, formatDay, isUnlocked, lagosToday, PROGRESS_COLUMNS, stepStatus, unlockDate, type ProgressRow, type StepStatus,
+  certificatesReleased, computeScore, reviewState, formatDay, isUnlocked, lagosToday, PROGRESS_COLUMNS, stepStatus, unlockDate, type ProgressRow, type StepStatus,
 } from "@/lib/academy/progress";
 import { getAcademySettings } from "@/lib/academy/server";
 import { requireAdmin } from "@/lib/auth";
@@ -334,8 +334,10 @@ export default async function AdminAcademyPage({ searchParams }: { searchParams:
     const statuses = Object.fromEntries(STEP_KEYS.map((k) => [k, stepStatus(k, by.get(k), true)])) as Record<StepKey, StepStatus>;
     const done = STEP_KEYS.filter((k) => statuses[k] === "done").length;
     const score = computeScore(rows);
+    const waiting = STEP_KEYS.filter((k) => reviewState(k, by.get(k)) === "waiting");
+    const sentBack = STEP_KEYS.filter((k) => reviewState(k, by.get(k)) === "changes");
     const lastActive = rows.reduce<string | null>((m, r) => (!m || r.updated_at > m ? r.updated_at : m), null);
-    return { ...l, rows, by, statuses, done, score, lastActive, completion: completionBy.get(l.id), enrolled: enrolledIds.has(l.id) };
+    return { ...l, rows, by, statuses, done, score, waiting, sentBack, lastActive, completion: completionBy.get(l.id), enrolled: enrolledIds.has(l.id) };
   });
   const enrolled = people.filter((p) => p.enrolled);
 
@@ -346,8 +348,10 @@ export default async function AdminAcademyPage({ searchParams }: { searchParams:
     ...(currentChapter
       ? [{ key: "behind", label: `Behind on Ch ${weekNo}`, test: (p: Person) => p.statuses[currentChapter] !== "done" }]
       : []),
+    { key: "review", label: "Waiting for review", test: (p) => p.waiting.length > 0 },
+    { key: "sent_back", label: "Sent back", test: (p) => p.sentBack.length > 0 },
     { key: "safety", label: "Safety flag", test: (p) => p.score.safetyOpen.length > 0 },
-    { key: "ready", label: "Ready to confirm", test: (p) => p.score.meetsStandard && !p.completion },
+    { key: "ready", label: "Ready to confirm", test: (p) => p.score.meetsStandard && !p.completion && !p.waiting.length && !p.sentBack.length },
     { key: "completed", label: "Completed", test: (p) => p.completion === "completed" },
   ];
   const missingStep = params.filter?.startsWith("missing:") ? (params.filter.slice(8) as StepKey) : null;
@@ -367,7 +371,8 @@ export default async function AdminAcademyPage({ searchParams }: { searchParams:
   );
 
   const started = enrolled.filter((p) => p.rows.length).length;
-  const ready = enrolled.filter((p) => p.score.meetsStandard && !p.completion).length;
+  const ready = enrolled.filter((p) => p.score.meetsStandard && !p.completion && !p.waiting.length && !p.sentBack.length).length;
+  const toReview = enrolled.filter((p) => p.waiting.length > 0);
   const completed = enrolled.filter((p) => p.completion === "completed").length;
   const behind = currentChapter ? enrolled.filter((p) => p.statuses[currentChapter] !== "done") : [];
   const messageIds = shown.map((p) => p.id).join(",");
@@ -377,14 +382,15 @@ export default async function AdminAcademyPage({ searchParams }: { searchParams:
     <div className="space-y-6">
       {header}
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         {[
           [settings.mode === "pilot" ? "Pilot learners" : "Enrolled", enrolled.length, null],
           ["Started", started, enrolled.length ? `${Math.round((started / enrolled.length) * 100)}%` : null],
           [currentChapter ? `Done Ch ${weekNo} (this week)` : "This week", currentChapter ? enrolled.length - behind.length : "–", null],
+          ["Waiting for review", toReview.length, toReview.length ? `${toReview.reduce((n, p) => n + p.waiting.length, 0)} parts` : null],
           ["Ready to confirm", ready, completed ? `${completed} completed` : null],
         ].map(([label, n, sub]) => (
-          <div key={String(label)} className="panel p-4">
+          <div key={String(label)} className={`panel p-4 ${label === "Waiting for review" ? "col-span-2 md:col-span-1" : ""}`}>
             <p className="text-[13px] font-semibold text-muted">{label}</p>
             <p className="mt-1 text-3xl font-extrabold">{n}</p>
             {sub && <p className="text-[13px] text-muted">{sub}</p>}
@@ -503,6 +509,8 @@ export default async function AdminAcademyPage({ searchParams }: { searchParams:
                   <td className="px-3 py-2.5">
                     {p.completion === "completed" ? <span className="rounded-full bg-brand-50 px-2.5 py-1 text-[12px] font-bold text-brand-dark">Completed</span>
                       : p.completion === "support" ? <span className="rounded-full bg-orange-50 px-2.5 py-1 text-[12px] font-bold text-orange-800">Support</span>
+                      : p.waiting.length ? <Link href={`/admin/academy/${p.id}`} className="rounded-full bg-accent-soft px-2.5 py-1 text-[12px] font-bold text-ink hover:underline">Review {p.waiting.length} →</Link>
+                      : p.sentBack.length ? <span className="rounded-full bg-orange-50 px-2.5 py-1 text-[12px] font-bold text-orange-800">Sent back</span>
                       : p.score.meetsStandard ? <Link href={`/admin/academy/${p.id}`} className="rounded-full bg-accent px-2.5 py-1 text-[12px] font-bold text-navy-950">Confirm →</Link>
                       : p.score.safetyOpen.length ? <span className="inline-flex items-center gap-1 text-[12px] font-bold text-orange-700"><Icon name="alert" className="h-3.5 w-3.5" />Safety</span>
                       : <span className="text-[12px] text-muted">{p.rows.length ? "In progress" : "Not started"}</span>}

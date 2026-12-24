@@ -14,7 +14,7 @@ import {
   stepTitle,
   type StepKey,
 } from "@/lib/academy/content";
-import { computeScore, formatDay, learnerAccess, type ProgressRow } from "@/lib/academy/progress";
+import { computeScore, formatDay, learnerAccess, quizLocked, type ProgressRow } from "@/lib/academy/progress";
 import { chapterQuiz, MAX_ATTEMPTS, quizPassed, reviewAttempt } from "@/lib/academy/answers";
 import { getLearner } from "@/lib/academy/server";
 import { formatSessionDate } from "@/lib/sessions";
@@ -203,7 +203,8 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
   const attemptsUsed = row?.quiz_attempts ?? 0;
   const passed = Boolean(row?.quiz_submitted_at) && quizPassed(row?.quiz_score, row?.quiz_safety_misses);
   const locked = Boolean(row?.reviewed_at);
-  const finished = passed || attemptsUsed >= MAX_ATTEMPTS || locked;
+  const quizClosed = quizLocked(row);
+  const finished = passed || attemptsUsed >= MAX_ATTEMPTS || quizClosed;
   const review = finished
     ? reviewAttempt(c.key, row?.quiz_question_ids ?? null, row?.quiz_answers ?? null, true)
     : reviewAttempt(c.key, lastAttempt?.question_ids ?? null, lastAttempt?.answers ?? null, false);
@@ -237,10 +238,21 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
           <p className="mt-3 flex items-start gap-2 rounded-lg bg-navy-900 px-4 py-3 text-[15px] text-white">
             <Icon name="lock" className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
             <span>
-              The WDNI team reviewed this chapter on {formatDay(row!.reviewed_at!.slice(0, 10))}. Your quiz, blueprint and reflection are now
-              locked, but you can keep reading the lessons and practising.{row?.hr_feedback ? " Their feedback is below." : ""}
+              The WDNI team approved this chapter on {formatDay(row!.reviewed_at!.slice(0, 10))}. Your
+              {quizClosed ? " quiz, blueprint and reflection are" : " blueprint and reflection are"} now locked
+              {quizClosed ? "" : " (your quiz stays open until you get the safety question right)"}, but you can keep reading the
+              lessons and practising.
             </span>
           </p>
+        )}
+        {!locked && row?.changes_requested_at && (
+          <a href="#blueprint" className="mt-3 flex items-start gap-2 rounded-lg border-l-4 border-orange-500 bg-orange-50 px-4 py-3 text-[15px] text-orange-950">
+            <Icon name="alert" className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              <strong>The WDNI team has asked you to update this chapter.</strong> Read their feedback below, improve your answers
+              and submit again.
+            </span>
+          </a>
         )}
 
         <nav aria-label="This chapter" className="sticky top-0 z-10 -mx-4 mt-6 flex gap-2 overflow-x-auto border-b border-line bg-mist/95 px-4 py-2 backdrop-blur sm:mx-0 sm:rounded-full sm:border sm:bg-white sm:px-2">
@@ -313,7 +325,7 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
               passed={passed}
               finished={finished}
               review={review}
-              locked={locked}
+              locked={quizClosed}
             />
           </div>
         </section>

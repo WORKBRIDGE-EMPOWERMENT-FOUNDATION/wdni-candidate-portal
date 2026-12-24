@@ -50,29 +50,41 @@ function scoreOrNull(v: FormDataEntryValue | null, max: number) {
   return Number.isInteger(n) && n >= 0 && n <= max ? n : null;
 }
 
+/**
+ * Saves HR's marks and feedback for one step. "approve" locks the learner's answers (and the quiz, unless a
+ * safety question is still wrong); "changes" keeps it open and asks her to update it.
+ */
 export async function reviewStep(shortlistId: string, step: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const { supabase, user } = await requireAdmin();
   if (!isStepKey(step)) return { error: "Unknown step." };
+  const decision = String(formData.get("decision") ?? "");
+  if (decision !== "approve" && decision !== "changes") return { error: "Choose Approve or Send back." };
+  const feedback = String(formData.get("hr_feedback") ?? "").trim() || null;
+  if (decision === "changes" && !feedback) return { error: "Write feedback so she knows what to change." };
+  const now = new Date().toISOString();
   const { data, error } = await supabase
     .from("academy_progress")
     .update({
       hr_checkpoint_score: scoreOrNull(formData.get("hr_checkpoint_score"), 4),
       hr_reflection_score: scoreOrNull(formData.get("hr_reflection_score"), 2),
-      hr_feedback: String(formData.get("hr_feedback") ?? "").trim() || null,
-      // Reviewing locks the learner's answers for this step; "reopen" saves the marks and feedback but unlocks it.
-      reviewed_at: formData.get("reopen") === "on" ? null : new Date().toISOString(),
+      hr_feedback: feedback,
+      reviewed_at: decision === "approve" ? now : null,
+      changes_requested_at: decision === "changes" ? now : null,
       reviewed_by: user.email,
     })
     .eq("shortlist_id", shortlistId)
     .eq("step", step)
-    .select("step");
-  if (error) return { error: `Not saved: ${error.message}` };
+    .select("step, quiz_safety_misses");
+  if (error) {
+    return { error: error.message.includes("changes_requested_at") ? "Run supabase/migrations/2026-12-24-review-changes.sql first." : `Not saved: ${error.message}` };
+  }
   if (!data?.length) return { error: "The learner hasn't started this step yet, so there's nothing to review." };
   refresh(shortlistId);
+  if (decision === "changes") return { ok: "Sent back. She sees your feedback and can update her answers; it returns to “Waiting for review” when she resubmits." };
   return {
-    ok: formData.get("reopen") === "on"
-      ? "Saved and reopened. The learner can update her answers; review again when she has."
-      : "Review saved. Her answers for this part are now locked, and she sees your feedback.",
+    ok: (data[0].quiz_safety_misses as string[] | null)?.length
+      ? "Approved and locked. Her quiz stays open until she gets the safety question right."
+      : "Approved. Her answers for this part are now locked.",
   };
 }
 
