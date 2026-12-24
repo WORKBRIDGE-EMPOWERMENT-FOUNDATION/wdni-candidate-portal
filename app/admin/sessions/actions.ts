@@ -91,3 +91,36 @@ export async function deleteSession(id: string) {
   revalidatePath("/portal/sessions");
   redirect("/admin/sessions");
 }
+
+/** Replaces the live-attendance list for a session with exactly these approved candidates. */
+export async function saveAttendance(sessionId: string, shortlistIds: string[]): Promise<{ ok?: string; error?: string }> {
+  const { supabase, user } = await requireAdmin();
+  if (!/^[0-9a-f-]{36}$/i.test(sessionId)) return { error: "Unknown session." };
+  const ids = [...new Set(shortlistIds)].filter((x) => /^[0-9a-f-]{36}$/i.test(x));
+  if (ids.length > 1000) return { error: "Too many people." };
+
+  const { data: current, error: readError } = await supabase
+    .from("class_session_attendance")
+    .select("shortlist_id")
+    .eq("session_id", sessionId);
+  if (readError) return { error: `Not saved: ${readError.message}` };
+
+  const keep = new Set(ids);
+  const have = new Set((current ?? []).map((r) => r.shortlist_id as string));
+  const remove = [...have].filter((x) => !keep.has(x));
+  const add = ids.filter((x) => !have.has(x));
+
+  if (remove.length) {
+    const { error } = await supabase.from("class_session_attendance").delete().eq("session_id", sessionId).in("shortlist_id", remove);
+    if (error) return { error: `Not saved: ${error.message}` };
+  }
+  if (add.length) {
+    const { error } = await supabase
+      .from("class_session_attendance")
+      .insert(add.map((shortlist_id) => ({ session_id: sessionId, shortlist_id, marked_by: user.email ?? null })));
+    if (error) return { error: `Not saved: ${error.message}` };
+  }
+  revalidatePath(`/admin/sessions/${sessionId}`);
+  revalidatePath("/admin/sessions");
+  return { ok: `Saved: ${ids.length} attended live${add.length || remove.length ? ` (${add.length} added, ${remove.length} removed)` : ""}.` };
+}

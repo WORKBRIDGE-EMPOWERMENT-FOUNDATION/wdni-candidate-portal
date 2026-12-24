@@ -9,7 +9,7 @@ export default async function AdminSessionsPage({ searchParams }: { searchParams
   const { page, size } = await searchParams;
   const { supabase } = await requireAdmin();
 
-  const [{ data: rows, error }, { data: views }, { count: approvedCount }] = await Promise.all([
+  const [{ data: rows, error }, { data: views }, { count: approvedCount }, { data: attendance }] = await Promise.all([
     supabase
       .from("class_sessions")
       .select(SESSION_COLUMNS)
@@ -17,7 +17,10 @@ export default async function AdminSessionsPage({ searchParams }: { searchParams
       .order("created_at", { ascending: false }),
     supabase.from("class_session_views").select("session_id"),
     supabase.from("shortlist").select("id", { count: "exact", head: true }).eq("status", "approved"),
+    supabase.from("class_session_attendance").select("session_id"),
   ]);
+  const attendedBy = new Map<string, number>();
+  for (const a of attendance ?? []) attendedBy.set(a.session_id, (attendedBy.get(a.session_id) ?? 0) + 1);
   const sessions = (rows ?? []) as ClassSession[];
   const pg = paginate(sessions, page, size);
   const hrefFor = (n: number) => {
@@ -57,12 +60,13 @@ export default async function AdminSessionsPage({ searchParams }: { searchParams
         </div>
       ) : (
         <div className="panel overflow-x-auto">
-          <table className="w-full min-w-[640px] text-left text-[15px]">
+          <table className="w-full min-w-[720px] text-left text-[15px]">
             <thead className="border-b border-line text-[13px] uppercase tracking-wide text-muted">
               <tr>
                 <th className="px-4 py-3">Session</th>
                 <th className="px-4 py-3">Date</th>
                 <th className="px-4 py-3">Content</th>
+                <th className="px-4 py-3">Attended live</th>
                 <th className="px-4 py-3">Opened by</th>
                 <th className="px-4 py-3">Visibility</th>
               </tr>
@@ -81,6 +85,7 @@ export default async function AdminSessionsPage({ searchParams }: { searchParams
                       .filter(Boolean)
                       .join(" · ") || "Empty"}
                   </td>
+                  <td className="px-4 py-3">{attendedBy.get(s.id) ?? <span className="text-muted">—</span>}</td>
                   <td className="px-4 py-3">
                     <span className="flex items-center gap-2">
                       <span className="h-1.5 w-16 overflow-hidden rounded-full bg-mist">
