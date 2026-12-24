@@ -59,7 +59,8 @@ export async function reviewStep(shortlistId: string, step: string, _prev: FormS
       hr_checkpoint_score: scoreOrNull(formData.get("hr_checkpoint_score"), 4),
       hr_reflection_score: scoreOrNull(formData.get("hr_reflection_score"), 2),
       hr_feedback: String(formData.get("hr_feedback") ?? "").trim() || null,
-      reviewed_at: new Date().toISOString(),
+      // Reviewing locks the learner's answers for this step; "reopen" saves the marks and feedback but unlocks it.
+      reviewed_at: formData.get("reopen") === "on" ? null : new Date().toISOString(),
       reviewed_by: user.email,
     })
     .eq("shortlist_id", shortlistId)
@@ -68,7 +69,11 @@ export async function reviewStep(shortlistId: string, step: string, _prev: FormS
   if (error) return { error: `Not saved: ${error.message}` };
   if (!data?.length) return { error: "The learner hasn't started this step yet, so there's nothing to review." };
   refresh(shortlistId);
-  return { ok: "Review saved. The learner sees your feedback on that chapter." };
+  return {
+    ok: formData.get("reopen") === "on"
+      ? "Saved and reopened. The learner can update her answers; review again when she has."
+      : "Review saved. Her answers for this part are now locked, and she sees your feedback.",
+  };
 }
 
 export async function setCompletion(shortlistId: string, _prev: FormState, formData: FormData): Promise<FormState> {

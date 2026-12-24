@@ -14,19 +14,28 @@ const MAX_FIELD = 4000;
 
 /** Who is saving, and are they allowed to work on this step right now? */
 async function learnerFor(step: string): Promise<{ shortlistId: string } | { error: string }> {
+  return learnerForStep(step, true);
+}
+
+/** `submitting`: a quiz, blueprint or reflection, which is refused once HR has reviewed the step. */
+async function learnerForStep(step: string, submitting: boolean): Promise<{ shortlistId: string } | { error: string }> {
   if (!isStepKey(step)) return { error: "Unknown course step." };
   const { supabase, shortlistId, status } = await requireCandidate();
   if (status !== "approved") return { error: "The academy is for approved candidates." };
   const settings = await getAcademySettings(supabase);
   if (!hasAccess(settings, shortlistId)) return { error: "The academy isn't open yet." };
   const { data: rows } = await supabase.from("academy_progress").select(PROGRESS_COLUMNS).eq("shortlist_id", shortlistId);
-  const access = learnerAccess(step, settings, (rows ?? []) as ProgressRow[]);
+  const progress = (rows ?? []) as ProgressRow[];
+  const access = learnerAccess(step, settings, progress);
   if (!access.open) {
     return {
       error: access.reason === "previous"
         ? `Finish ${stepTitle(access.needs)} first: its quiz, blueprint section and reflection.`
         : "This part of the course hasn't opened yet.",
     };
+  }
+  if (submitting && progress.find((r) => r.step === step)?.reviewed_at) {
+    return { error: "The WDNI team has already reviewed this part, so your answers are locked. Ask the team if something needs changing." };
   }
   return { shortlistId };
 }
@@ -164,7 +173,7 @@ export async function submitQuiz(step: StepKey, _prev: QuizState, formData: Form
 
 /** "Was this chapter helpful?" One rating per learner per step; saving again updates it. */
 export async function saveFeedback(step: StepKey, _prev: SaveState, formData: FormData): Promise<SaveState> {
-  const who = await learnerFor(step);
+  const who = await learnerForStep(step, false);
   if ("error" in who) return { error: who.error };
   const rating = Number(formData.get("rating"));
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) return { error: "Choose a rating from 1 to 5." };
@@ -180,7 +189,7 @@ export async function saveFeedback(step: StepKey, _prev: SaveState, formData: Fo
 
 /** "Ask the team": a question about this chapter, answered by HR in the console. */
 export async function askQuestion(step: StepKey, _prev: SaveState, formData: FormData): Promise<SaveState> {
-  const who = await learnerFor(step);
+  const who = await learnerForStep(step, false);
   if ("error" in who) return { error: who.error };
   const question = String(formData.get("question") ?? "").trim();
   if (question.length < 5) return { error: "Please write your question." };

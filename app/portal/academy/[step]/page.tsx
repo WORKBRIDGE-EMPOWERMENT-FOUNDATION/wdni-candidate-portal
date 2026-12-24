@@ -108,7 +108,7 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
           <div className="panel mt-6 space-y-5 p-5 sm:p-6">
             <PrivacyNote />
             <StepForm step="orientation" part="checkpoint" fields={fieldsFor("orientation", "checkpoint")}
-              initial={row?.checkpoint ?? {}} submitted={Boolean(row?.checkpoint_submitted_at)} submitLabel="Save my orientation" />
+              initial={row?.checkpoint ?? {}} submitted={Boolean(row?.checkpoint_submitted_at)} submitLabel="Save my orientation" locked={Boolean(row?.reviewed_at)} />
           </div>
           <StepNav step={step} />
         </main>
@@ -177,7 +177,7 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
             <Feedback row={row} />
             <PrivacyNote />
             <StepForm step="final" part="checkpoint" fields={fieldsFor("final", "checkpoint")}
-              initial={row?.checkpoint ?? {}} submitted={Boolean(row?.checkpoint_submitted_at)} submitLabel="Submit my blueprint" />
+              initial={row?.checkpoint ?? {}} submitted={Boolean(row?.checkpoint_submitted_at)} submitLabel="Submit my blueprint" locked={Boolean(row?.reviewed_at)} />
           </div>
           <StepNav step={step} />
         </main>
@@ -202,7 +202,8 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
   // Same five questions on every attempt. Answers are revealed once she passes or runs out of attempts.
   const attemptsUsed = row?.quiz_attempts ?? 0;
   const passed = Boolean(row?.quiz_submitted_at) && quizPassed(row?.quiz_score, row?.quiz_safety_misses);
-  const finished = passed || attemptsUsed >= MAX_ATTEMPTS;
+  const locked = Boolean(row?.reviewed_at);
+  const finished = passed || attemptsUsed >= MAX_ATTEMPTS || locked;
   const review = finished
     ? reviewAttempt(c.key, row?.quiz_question_ids ?? null, row?.quiz_answers ?? null, true)
     : reviewAttempt(c.key, lastAttempt?.question_ids ?? null, lastAttempt?.answers ?? null, false);
@@ -232,6 +233,15 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
         <p className="mt-3 rounded-lg bg-brand-50 px-4 py-3 text-[15px]">
           <strong>By the end of this chapter you will:</strong> {c.outcome.charAt(0).toLowerCase() + c.outcome.slice(1)}
         </p>
+        {locked && (
+          <p className="mt-3 flex items-start gap-2 rounded-lg bg-navy-900 px-4 py-3 text-[15px] text-white">
+            <Icon name="lock" className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+            <span>
+              The WDNI team reviewed this chapter on {formatDay(row!.reviewed_at!.slice(0, 10))}. Your quiz, blueprint and reflection are now
+              locked, but you can keep reading the lessons and practising.{row?.hr_feedback ? " Their feedback is below." : ""}
+            </span>
+          </p>
+        )}
 
         <nav aria-label="This chapter" className="sticky top-0 z-10 -mx-4 mt-6 flex gap-2 overflow-x-auto border-b border-line bg-mist/95 px-4 py-2 backdrop-blur sm:mx-0 sm:rounded-full sm:border sm:bg-white sm:px-2">
           {parts.map((p, i) => (
@@ -303,6 +313,7 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
               passed={passed}
               finished={finished}
               review={review}
+              locked={locked}
             />
           </div>
         </section>
@@ -314,7 +325,7 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
             <Feedback row={row} />
             <PrivacyNote />
             <StepForm step={step} part="checkpoint" fields={fieldsFor(step, "checkpoint")}
-              initial={row?.checkpoint ?? {}} submitted={Boolean(row?.checkpoint_submitted_at)} />
+              initial={row?.checkpoint ?? {}} submitted={Boolean(row?.checkpoint_submitted_at)} locked={locked} />
           </div>
         </section>
 
@@ -323,7 +334,7 @@ export default async function AcademyStepPage({ params }: { params: Promise<{ st
           <div className="panel mt-4 p-5 sm:p-6">
             <StepForm step={step} part="reflection" fields={fieldsFor(step, "reflection")}
               initial={row?.reflection ? { text: row.reflection } : {}} submitted={Boolean(row?.reflection_submitted_at)}
-              submitLabel="Submit reflection" />
+              submitLabel="Submit reflection" locked={locked} />
           </div>
         </section>
 

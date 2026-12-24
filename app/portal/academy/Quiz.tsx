@@ -23,6 +23,7 @@ export function Quiz({
   passed,
   finished,
   review,
+  locked = false,
 }: {
   step: StepKey;
   questions: QuizQuestion[];
@@ -33,6 +34,8 @@ export function Quiz({
   finished: boolean;
   /** Finished: the best attempt with answers. Otherwise: the latest attempt, right/wrong and hints only. */
   review: ReviewItem[] | null;
+  /** Chapter reviewed by HR: no more attempts. */
+  locked?: boolean;
 }) {
   const [state, action, pending] = useActionState<QuizState, FormData>(submitQuiz.bind(null, step), null);
   const [retaking, setRetaking] = useState(false);
@@ -59,10 +62,12 @@ export function Quiz({
         <div className={`rounded-lg px-5 py-4 ${passed ? "bg-brand-50" : "bg-accent-soft"}`}>
           <p className="flex items-center gap-2 text-lg font-extrabold">
             <Icon name={passed ? "checkCircle" : "flag"} className="h-5 w-5" />
-            {passed ? "Passed" : `All ${maxAttempts} attempts used`}
+            {passed ? "Passed" : locked ? "Quiz closed" : `All ${maxAttempts} attempts used`}
             <span className="font-bold text-muted">· best score {best?.score ?? 0} / {questions.length}</span>
           </p>
-          {!passed && (best?.safetyMisses ?? 0) > 0 ? (
+          {locked && !passed ? (
+            <p className="mt-1 text-[15px] text-muted">The WDNI team has reviewed this chapter, so the quiz is closed. Here are the correct answers from your best attempt.</p>
+          ) : !passed && (best?.safetyMisses ?? 0) > 0 ? (
             <p className="mt-1 text-[15px] font-semibold text-orange-800">
               A safety question is still wrong, and you need it right to complete the course. Read the answers below, then ask
               the team under “Questions and feedback” to give you another try.
@@ -74,6 +79,7 @@ export function Quiz({
           )}
         </div>
         {review && <ReviewList items={review} />}
+        {!review && locked && !best && <p className="text-[15px] text-muted">You didn&apos;t take this quiz before the chapter was reviewed.</p>}
       </div>
     );
   }

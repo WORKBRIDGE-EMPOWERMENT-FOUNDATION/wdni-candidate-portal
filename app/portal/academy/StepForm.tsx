@@ -14,6 +14,7 @@ export function StepForm({
   initial,
   submitted,
   submitLabel = "Submit",
+  locked = false,
 }: {
   step: StepKey;
   part: "checkpoint" | "reflection";
@@ -21,6 +22,8 @@ export function StepForm({
   initial: Record<string, string>;
   submitted: boolean;
   submitLabel?: string;
+  /** Reviewed by HR: answers are shown read-only and can't be resubmitted. */
+  locked?: boolean;
 }) {
   const [state, action, pending] = useActionState<SaveState, FormData>(saveStepForm.bind(null, step, part), null);
   const missing = new Set(state?.missing ?? []);
@@ -35,6 +38,7 @@ export function StepForm({
 
   return (
     <form action={action} className="space-y-5">
+      <fieldset disabled={locked} className="contents">
       {fields.map((f) => {
         const id = `${part}-${f.key}`;
         const invalid = missing.has(f.key);
@@ -91,12 +95,19 @@ export function StepForm({
         );
       })}
 
+      </fieldset>
+      {locked ? (
+        <p className="inline-flex items-center gap-1.5 text-[13px] font-bold text-muted">
+          <Icon name="lock" className="h-4 w-4" />Reviewed by the WDNI team: your answers are locked.
+        </p>
+      ) : (
       <div className="flex flex-wrap items-center gap-3">
         <button disabled={pending} className="btn-primary">
           {pending ? <Spinner label="Saving…" /> : submitted ? "Save changes" : submitLabel}
         </button>
         {submitted && <span className="inline-flex items-center gap-1 text-[13px] font-bold text-brand-dark"><Icon name="checkCircle" />Submitted</span>}
       </div>
+      )}
     </form>
   );
 }

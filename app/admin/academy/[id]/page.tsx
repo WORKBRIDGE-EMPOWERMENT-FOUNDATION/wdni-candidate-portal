@@ -51,7 +51,18 @@ function ReviewForm({ id, step, row, reflection = true }: { id: string; step: St
         <span className="field-label">Feedback to the learner</span>
         <textarea name="hr_feedback" rows={2} defaultValue={row.hr_feedback ?? ""} className="input mt-1" placeholder="Shown on this chapter in their portal" />
       </label>
-      {row.reviewed_at && <p className="text-[12px] text-muted">Last reviewed {formatDateTime(row.reviewed_at)}</p>}
+      <label className="flex items-start gap-2 text-[14px]">
+        <input type="checkbox" name="reopen" className="mt-1 accent-brand" />
+        <span>
+          <span className="font-bold">Reopen for changes</span>
+          <span className="block text-[13px] text-muted">
+            Saving a review locks her quiz and answers for this part. Tick this to save your marks and feedback but let her edit and resubmit.
+          </span>
+        </span>
+      </label>
+      <p className="text-[12px] text-muted">
+        {row.reviewed_at ? `Reviewed and locked ${formatDateTime(row.reviewed_at)}` : row.hr_feedback || row.hr_checkpoint_score != null ? "Open for changes (not locked)" : "Not reviewed yet"}
+      </p>
     </ActionForm>
   );
 }
