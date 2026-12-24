@@ -130,3 +130,19 @@ export async function allowMoreAttempts(shortlistId: string, step: string, _prev
   refresh(shortlistId);
   return { ok: `Done. She now has ${extra} ${extra === 1 ? "attempt" : "attempts"} on this quiz.` };
 }
+
+/** Sets (or clears) the date certificates become visible to learners marked complete. */
+export async function saveCertificateRelease(_prev: FormState, formData: FormData): Promise<FormState> {
+  const { supabase, user } = await requireAdmin();
+  const date = String(formData.get("certificates_from") ?? "").trim() || null;
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: "The date isn't valid." };
+  const { error } = await supabase
+    .from("academy_settings")
+    .update({ certificates_from: date, updated_at: new Date().toISOString(), updated_by: user.email })
+    .eq("id", 1);
+  if (error) {
+    return { error: error.message.includes("certificates_from") ? "Run supabase/migrations/2026-12-24-certificate-release.sql first." : `Not saved: ${error.message}` };
+  }
+  refresh();
+  return { ok: date ? "Saved. Learners marked complete see their certificate from that date." : "Saved. Certificates are held until you set a date." };
+}

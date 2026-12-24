@@ -4,19 +4,22 @@ import { Certificate } from "@/components/Certificate";
 import { PortalShell } from "@/components/PortalShell";
 import { PrintButton } from "@/components/PrintButton";
 import { certificateName } from "@/lib/academy/name";
+import { certificatesReleased, formatDay } from "@/lib/academy/progress";
 import { getLearner } from "@/lib/academy/server";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Certificate | WDNI candidate portal" };
 
 export default async function CertificatePage() {
-  const { supabase, shortlistId, fullName, allowed } = await getLearner();
+  const { supabase, shortlistId, fullName, allowed, settings } = await getLearner();
   if (!allowed) redirect("/portal/academy");
   const { data: c } = await supabase
     .from("academy_completion")
     .select("status, certificate_no, decided_at")
     .eq("shortlist_id", shortlistId)
     .maybeSingle();
+  const released = certificatesReleased(settings);
+  const show = c?.status === "completed" && released;
 
   return (
     <PortalShell approved academy>
@@ -27,9 +30,9 @@ export default async function CertificatePage() {
             <Link href="/portal/academy" className="text-sm font-bold text-brand-dark hover:underline">← Course home</Link>
             <h1 className="mt-2 text-3xl">Your certificate</h1>
           </div>
-          {c?.status === "completed" && <PrintButton label="Download / print" />}
+          {show && <PrintButton label="Download / print" />}
         </div>
-        {c?.status === "completed" ? (
+        {show && c ? (
           <>
             <Certificate name={await certificateName(supabase, shortlistId, fullName)} date={c.decided_at} number={c.certificate_no} />
             <p className="no-print mt-4 text-[13px] text-muted">
@@ -38,7 +41,9 @@ export default async function CertificatePage() {
           </>
         ) : (
           <p className="panel px-6 py-8 text-[15px] text-muted">
-            Your certificate appears here once you&apos;ve completed the academy and the WDNI team has confirmed it.
+            {c?.status === "completed"
+              ? `Well done: you've completed the academy. Certificates are issued to the whole cohort together${settings.certificates_from ? ` on ${formatDay(settings.certificates_from)}` : " at the end of the course"}, and yours will appear here then.`
+              : "Your certificate appears here once you've completed the academy and the WDNI team has confirmed it."}
           </p>
         )}
       </main>

@@ -172,6 +172,13 @@ export default async function AcademyLearnerPage({ params }: { params: Promise<{
           <p className={`mt-3 text-[14px] font-bold ${score.meetsStandard ? "text-brand-dark" : "text-muted"}`}>
             {score.meetsStandard ? "Meets the completion standard" : "Doesn't meet the standard yet"}
           </p>
+          {score.unreviewed > 0 && (
+            <p className="mt-2 flex items-start gap-1.5 rounded-md bg-orange-50 px-3 py-2 text-[13px] font-semibold text-orange-900">
+              <Icon name="alert" className="mt-0.5 h-4 w-4" />
+              {score.unreviewed} {score.unreviewed === 1 ? "chapter hasn't" : "chapters haven't"} been reviewed. Unreviewed blueprint
+              and reflection marks count as full, so review them before marking complete.
+            </p>
+          )}
         </div>
 
         {completion?.status === "completed" && (
@@ -185,7 +192,7 @@ export default async function AcademyLearnerPage({ params }: { params: Promise<{
             </p>
           )}
           {[
-            ["completed", "Completed", "Shows a congratulations message in their academy"],
+            ["completed", "Completed", "Shows a congratulations message. The certificate appears on the cohort release date (Schedule & access)."],
             ["support", "Support / catch-up needed", "Shows your note to the learner"],
             ...(completion ? [["clear", "Clear decision", "Back to in progress"]] : []),
           ].map(([v, l, h]) => (

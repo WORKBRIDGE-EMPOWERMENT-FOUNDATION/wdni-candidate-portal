@@ -5,12 +5,12 @@ import { paginate, Pagination } from "@/components/Pagination";
 import { MAX_ATTEMPTS, ANSWERS, HINTS } from "@/lib/academy/answers";
 import { CHAPTERS, CHAPTER_KEYS, FINAL, ORIENTATION, STEP_KEYS, type StepKey } from "@/lib/academy/content";
 import {
-  computeScore, formatDay, isUnlocked, lagosToday, PROGRESS_COLUMNS, stepStatus, unlockDate, type ProgressRow, type StepStatus,
+  certificatesReleased, computeScore, formatDay, isUnlocked, lagosToday, PROGRESS_COLUMNS, stepStatus, unlockDate, type ProgressRow, type StepStatus,
 } from "@/lib/academy/progress";
 import { getAcademySettings } from "@/lib/academy/server";
 import { requireAdmin } from "@/lib/auth";
 import { formatDateTime } from "@/lib/constants";
-import { answerQuestion, saveAcademySettings, togglePilot } from "./actions";
+import { answerQuestion, saveAcademySettings, saveCertificateRelease, togglePilot } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -162,6 +162,24 @@ export default async function AdminAcademyPage({ searchParams }: { searchParams:
           </ActionForm>
 
           <div className="space-y-6">
+            <ActionForm action={saveCertificateRelease} submitLabel="Save release date" buttonClassName="btn-secondary" className="panel space-y-3 p-5 sm:p-6">
+              <h2 className="text-lg">Certificates</h2>
+              <p className="text-[14px] text-muted">
+                Certificates go to the whole cohort together. Learners you mark complete see a “certificates are issued together”
+                message until this date, then their certificate. Leave it empty to hold them with no date announced.
+              </p>
+              <p className="text-[14px] font-semibold">
+                {certificatesReleased(settings)
+                  ? `Released: learners marked complete can see their certificates (since ${formatDay(settings.certificates_from)}).`
+                  : settings.certificates_from
+                    ? `Held until ${formatDay(settings.certificates_from)}.`
+                    : "Held: no release date set."}
+              </p>
+              <label className="block">
+                <span className="field-label">Release date</span>
+                <input name="certificates_from" type="date" defaultValue={settings.certificates_from ?? ""} className="input mt-1 max-w-xs" />
+              </label>
+            </ActionForm>
             <section className="panel p-5 sm:p-6">
               <h2 className="text-lg">Schedule</h2>
               {!settings.start_date && !settings.unlock_all ? (

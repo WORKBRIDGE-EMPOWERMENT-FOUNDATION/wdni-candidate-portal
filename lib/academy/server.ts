@@ -8,10 +8,12 @@ type Client = Awaited<ReturnType<typeof createClient>>;
 export async function getAcademySettings(supabase: Client): Promise<AcademySettings> {
   const { data } = await supabase
     .from("academy_settings")
-    .select("mode, start_date, unlock_all, pilot_ids")
+    .select("*") // "*" so a missing newer column (before its migration runs) never hides the academy
     .eq("id", 1)
     .maybeSingle();
-  return data ? ({ ...DEFAULT_SETTINGS, ...data, pilot_ids: data.pilot_ids ?? [] } as AcademySettings) : DEFAULT_SETTINGS;
+  return data
+    ? ({ ...DEFAULT_SETTINGS, ...data, pilot_ids: data.pilot_ids ?? [], certificates_from: data.certificates_from ?? null } as AcademySettings)
+    : DEFAULT_SETTINGS;
 }
 
 /** Can this candidate see the Academy tab? (approved + academy live, or on the pilot list) */

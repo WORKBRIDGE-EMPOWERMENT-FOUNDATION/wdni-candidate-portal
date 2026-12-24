@@ -7,9 +7,16 @@ export type AcademySettings = {
   start_date: string | null; // yyyy-mm-dd, a Monday ideally
   unlock_all: boolean;
   pilot_ids: string[];
+  /** Certificates are visible to learners from this date (Lagos). Null = held. */
+  certificates_from: string | null;
 };
 
-export const DEFAULT_SETTINGS: AcademySettings = { mode: "off", start_date: null, unlock_all: false, pilot_ids: [] };
+export const DEFAULT_SETTINGS: AcademySettings = { mode: "off", start_date: null, unlock_all: false, pilot_ids: [], certificates_from: null };
+
+/** Certificates go out to the whole cohort together, on the release date HR sets. */
+export function certificatesReleased(settings: AcademySettings, today = lagosToday()) {
+  return Boolean(settings.certificates_from && settings.certificates_from <= today);
+}
 
 export type ProgressRow = {
   shortlist_id: string;
@@ -111,10 +118,12 @@ export function computeScore(rows: ProgressRow[]) {
   let quiz = 0, checkpoint = 0, reflection = 0;
   let quizzesDone = 0, sectionsDone = 0, reflectionsDone = 0;
   const safetyOpen: string[] = [];
+  let unreviewed = 0;
 
   for (const key of CHAPTER_KEYS) {
     const r = byStep.get(key);
     if (!r) continue;
+    if ((r.checkpoint_submitted_at || r.reflection_submitted_at) && !r.reviewed_at) unreviewed++;
     if (r.quiz_submitted_at) {
       quizzesDone++;
       quiz += r.quiz_score ?? 0;
@@ -152,6 +161,8 @@ export function computeScore(rows: ProgressRow[]) {
     reflectionsDone,
     finalDone,
     safetyOpen,
+    /** Chapters with written work HR hasn't reviewed: their blueprint/reflection marks are provisional (full). */
+    unreviewed,
     gate,
     meetsStandard: Object.values(gate).every(Boolean),
   };

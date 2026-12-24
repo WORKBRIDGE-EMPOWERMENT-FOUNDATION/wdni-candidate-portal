@@ -3,7 +3,7 @@ import Link from "next/link";
 import { PortalShell } from "@/components/PortalShell";
 import { CONTACT_EMAIL } from "@/lib/constants";
 import { CHAPTERS, COURSE, ORIENTATION, STEP_KEYS, stepTitle, WEEKLY_RHYTHM, type StepKey } from "@/lib/academy/content";
-import { computeScore, formatDay, learnerAccess, stepStatus, unlockDate, type StepStatus } from "@/lib/academy/progress";
+import { certificatesReleased, computeScore, formatDay, learnerAccess, stepStatus, unlockDate, type StepStatus } from "@/lib/academy/progress";
 import { getLearner } from "@/lib/academy/server";
 
 export const dynamic = "force-dynamic";
@@ -103,7 +103,14 @@ export default async function AcademyPage() {
                 Your completion recognises your participation and readiness learning. We will keep you updated on the planned
                 professional training through official channels.
               </p>
-              <Link href="/portal/academy/certificate" className="btn-primary mt-3">View your certificate</Link>
+              {certificatesReleased(settings) ? (
+                <Link href="/portal/academy/certificate" className="btn-primary mt-3">View your certificate</Link>
+              ) : (
+                <p className="mt-2 font-semibold">
+                  Certificates are issued to the whole cohort together
+                  {settings.certificates_from ? ` on ${formatDay(settings.certificates_from)}` : " at the end of the course"}. We&apos;ll let you know when yours is ready.
+                </p>
+              )}
             </div>
           )}
           {completion?.status === "support" && (
