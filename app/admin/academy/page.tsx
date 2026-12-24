@@ -12,6 +12,17 @@ import { requireAdmin } from "@/lib/auth";
 import { formatDateTime } from "@/lib/constants";
 import { answerQuestion, saveAcademySettings, saveCertificateRelease, togglePilot } from "./actions";
 
+/** "5 min ago", "3 h ago", "2 days ago", else the date. */
+function ago(iso: string) {
+  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} min ago`;
+  const h = Math.round(mins / 60);
+  if (h < 24) return `${h} h ago`;
+  const d = Math.round(h / 24);
+  return d < 7 ? `${d} ${d === 1 ? "day" : "days"} ago` : formatDateTime(iso);
+}
+
 export const dynamic = "force-dynamic";
 
 type Params = { tab?: string; q?: string; filter?: string; sort?: string; page?: string; size?: string };
@@ -245,31 +256,63 @@ export default async function AdminAcademyPage({ searchParams }: { searchParams:
     return (
       <div className="space-y-6">
         {header}
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-          <section className="space-y-3">
-            <h2 className="text-xl">Waiting for an answer ({open.length})</h2>
-            {open.length === 0 && <p className="panel flex items-center gap-2 px-5 py-6 text-[15px] text-muted"><Icon name="checkCircle" className="h-5 w-5 text-brand" />No open questions. You&apos;re all caught up.</p>}
-            {open.map((q) => (
-              <div key={q.id} className="panel p-5">
-                <p className="text-[13px] text-muted">
-                  <Link href={`/admin/academy/${q.shortlist_id}`} className="font-bold text-brand-dark hover:underline">{nameOf(q)}</Link>
-                  {" · "}{STEP_LONG[q.step] ?? q.step}{" · "}{formatDateTime(q.created_at)}
-                </p>
-                <p className="mt-2 whitespace-pre-line text-[15px]">{q.question}</p>
-                <ActionForm action={answerQuestion.bind(null, q.id)} submitLabel="Send answer" buttonClassName="btn-primary" className="mt-3 space-y-2">
-                  <textarea name="answer" rows={3} className="input" placeholder="Your answer (the learner sees it on that chapter)" aria-label="Answer" />
-                </ActionForm>
-              </div>
-            ))}
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+          <section className="min-w-0 space-y-4">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="text-xl">Questions from learners</h2>
+              <span className="text-[14px] font-semibold text-muted">{open.length} waiting · {qs.length - open.length} answered</span>
+            </div>
+            {open.length === 0 && (
+              <p className="panel flex items-center gap-2 px-5 py-6 text-[15px] text-muted">
+                <Icon name="checkCircle" className="h-5 w-5 text-brand" />No open questions. You&apos;re all caught up.
+              </p>
+            )}
+            {open.map((q) => {
+              const name = nameOf(q);
+              const initials = name.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("");
+              return (
+                <article key={q.id} className="panel overflow-hidden">
+                  <div className="flex items-start gap-3 p-5">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-navy-900 text-[14px] font-extrabold text-white">{initials}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+                        <Link href={`/admin/academy/${q.shortlist_id}`} className="text-[15px] font-bold text-ink hover:underline">{name}</Link>
+                        <span className="rounded-full bg-brand-50 px-2 py-0.5 font-bold text-brand-dark">{STEP_LONG[q.step] ?? q.step}</span>
+                        <span>{ago(q.created_at)}</span>
+                      </p>
+                      <p className="mt-2 rounded-2xl rounded-tl-sm bg-mist px-4 py-3 text-[16px] leading-relaxed whitespace-pre-line">{q.question}</p>
+                    </div>
+                  </div>
+                  <ActionForm action={answerQuestion.bind(null, q.id)} submitLabel="Send answer" buttonClassName="btn-primary"
+                    className="space-y-3 border-t border-line bg-mist/50 px-5 py-4">
+                    <label className="block">
+                      <span className="field-label">Your answer</span>
+                      <textarea name="answer" rows={4} className="input mt-1" placeholder="Shown to her under “Questions and feedback” on that chapter." />
+                    </label>
+                    <label className="flex items-center gap-2 text-[14px]">
+                      <input type="checkbox" name="notify" defaultChecked className="h-4 w-4 accent-brand" />
+                      Email her to say you&apos;ve replied
+                    </label>
+                  </ActionForm>
+                </article>
+              );
+            })}
             {answered.length > 0 && (
               <details className="panel p-5">
                 <summary className="cursor-pointer font-bold">Recently answered ({answered.length})</summary>
                 <ul className="mt-3 divide-y divide-line">
                   {answered.map((q) => (
-                    <li key={q.id} className="py-3 text-[14px]">
-                      <p className="text-muted"><strong className="text-ink">{nameOf(q)}</strong> · {STEP_LONG[q.step] ?? q.step}</p>
-                      <p className="mt-1">{q.question}</p>
-                      <p className="mt-1 border-l-4 border-brand pl-3 text-muted">{q.answer} <span className="text-[12px]">({q.answered_by})</span></p>
+                    <li key={q.id} className="py-4 text-[14px]">
+                      <p className="flex flex-wrap items-center gap-2 text-muted">
+                        <strong className="text-ink">{nameOf(q)}</strong>
+                        <span className="rounded-full bg-mist px-2 py-0.5 text-[12px] font-bold">{STEP_LONG[q.step] ?? q.step}</span>
+                        <span className="text-[12px]">{ago(q.created_at)}</span>
+                      </p>
+                      <p className="mt-1.5">{q.question}</p>
+                      <p className="mt-2 border-l-4 border-brand pl-3 text-muted">
+                        {q.answer}
+                        <span className="mt-0.5 block text-[12px]">Answered {q.answered_at ? ago(q.answered_at) : ""}{q.answered_by ? ` by ${q.answered_by}` : ""}</span>
+                      </p>
                     </li>
                   ))}
                 </ul>
@@ -277,35 +320,53 @@ export default async function AdminAcademyPage({ searchParams }: { searchParams:
             )}
           </section>
 
-          <section className="space-y-3">
-            <h2 className="text-xl">Was this chapter helpful?</h2>
+          <section className="min-w-0 space-y-4">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="text-xl">Chapter ratings</h2>
+              <span className="text-[14px] font-semibold text-muted">{fb.length} {fb.length === 1 ? "rating" : "ratings"}</span>
+            </div>
             <div className="panel divide-y divide-line">
               {STEP_KEYS.filter((k) => k.startsWith("ch")).map((k) => {
                 const list = fb.filter((f) => f.step === k);
                 const avg = list.length ? list.reduce((a, f) => a + f.rating, 0) / list.length : 0;
                 return (
-                  <div key={k} className="flex items-center justify-between gap-3 px-4 py-3">
-                    <span className="text-[14px] font-semibold">{STEP_LONG[k]}</span>
-                    <span className="text-[14px]">
-                      {list.length ? <span className="inline-flex items-center gap-1"><Icon name="star" filled className="h-4 w-4 text-accent-dark" /><strong>{avg.toFixed(1)}</strong><span className="text-muted"> / 5 · {list.length} rating{list.length === 1 ? "" : "s"}</span></span> : <span className="text-muted">No ratings</span>}
+                  <div key={k} className="px-4 py-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="min-w-0 truncate text-[14px] font-semibold">{STEP_LONG[k]}</span>
+                      {list.length ? (
+                        <span className="inline-flex shrink-0 items-center gap-1 text-[14px]">
+                          <Icon name="star" filled className="h-4 w-4 text-accent-dark" />
+                          <strong>{avg.toFixed(1)}</strong>
+                          <span className="text-muted">({list.length})</span>
+                        </span>
+                      ) : (
+                        <span className="shrink-0 text-[13px] text-muted">No ratings</span>
+                      )}
+                    </div>
+                    <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-mist" aria-hidden>
+                      <span className="block h-full rounded-full bg-accent-dark" style={{ width: `${(avg / 5) * 100}%` }} />
                     </span>
                   </div>
                 );
               })}
             </div>
-            <h3 className="pt-2 font-extrabold">Comments</h3>
-            {fb.filter((f) => f.comment).length === 0 && <p className="text-[14px] text-muted">No comments yet.</p>}
-            <ul className="space-y-2">
-              {fb.filter((f) => f.comment).slice(0, 30).map((f) => (
-                <li key={`${f.shortlist_id}-${f.step}`} className="panel p-3 text-[14px]">
-                  <p className="flex flex-wrap items-center gap-2 text-muted">
-                    <span className="inline-flex" aria-label={`${f.rating} out of 5`}>{[1, 2, 3, 4, 5].map((n) => <Icon key={n} name="star" filled={n <= f.rating} className={`h-3.5 w-3.5 ${n <= f.rating ? "text-accent-dark" : "text-line"}`} />)}</span>
-                    {nameOf(f)} · {STEP_LONG[f.step] ?? f.step}
-                  </p>
-                  <p className="mt-1">{f.comment}</p>
-                </li>
-              ))}
-            </ul>
+            <h3 className="pt-2 text-lg">Comments</h3>
+            {fb.filter((f) => f.comment).length === 0 ? (
+              <p className="panel px-4 py-5 text-[14px] text-muted">No comments yet. Learners can leave one with their rating at the end of each chapter.</p>
+            ) : (
+              <ul className="space-y-2">
+                {fb.filter((f) => f.comment).slice(0, 30).map((f) => (
+                  <li key={`${f.shortlist_id}-${f.step}`} className="panel p-4 text-[14px]">
+                    <p className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold">{nameOf(f)}</span>
+                      <span className="inline-flex" aria-label={`${f.rating} out of 5`}>{[1, 2, 3, 4, 5].map((n) => <Icon key={n} name="star" filled={n <= f.rating} className={`h-3.5 w-3.5 ${n <= f.rating ? "text-accent-dark" : "text-line"}`} />)}</span>
+                    </p>
+                    <p className="text-[12px] text-muted">{STEP_LONG[f.step] ?? f.step} · {ago(f.updated_at)}</p>
+                    <p className="mt-2">{f.comment}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         </div>
       </div>

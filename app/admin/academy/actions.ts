@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { MAX_ATTEMPTS, quizPassed } from "@/lib/academy/answers";
 import { newCertificateNo } from "@/lib/academy/certificate";
-import { isChapterKey, isStepKey } from "@/lib/academy/content";
+import { isChapterKey, isStepKey, stepTitle, type StepKey } from "@/lib/academy/content";
+import { renderEmailHtml } from "@/lib/email-html";
+import { sendMail } from "@/lib/mailer";
 import { requireAdmin } from "@/lib/auth";
 import type { FormState } from "../actions";
 
@@ -115,12 +117,28 @@ export async function answerQuestion(id: number, _prev: FormState, formData: For
   const { supabase, user } = await requireAdmin();
   const answer = String(formData.get("answer") ?? "").trim();
   if (!answer) return { error: "Write an answer first." };
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("academy_questions")
     .update({ answer: answer.slice(0, 3000), answered_at: new Date().toISOString(), answered_by: user.email })
-    .eq("id", id);
+    .eq("id", id)
+    .select("step, shortlist(full_name, email)")
+    .maybeSingle();
   if (error) return { error: error.message };
   refresh();
+
+  // Optional email so she knows to look (the answer itself stays in the portal).
+  if (formData.get("notify") === "on" && data) {
+    const who = (Array.isArray(data.shortlist) ? data.shortlist[0] : data.shortlist) as { full_name: string; email: string | null } | null;
+    if (who?.email) {
+      const first = who.full_name.trim().split(/\s+/)[0];
+      const link = `${process.env.NEXT_PUBLIC_SITE_URL ?? "https://portal.wdni.ng"}/portal/academy/${data.step}#help`;
+      const text = `Dear ${first},\n\nThe WDNI team has answered the question you asked in ${stepTitle(data.step as StepKey)}. Sign in to read it:\n\n${link}\n\nWarm regards,\nThe WDNI Team`;
+      const mailError = await sendMail(who.email, "The WDNI team answered your question", text, renderEmailHtml(text));
+      if (mailError) return { ok: "Answer saved, but the email didn't send. She can still see it on that chapter." };
+      return { ok: "Answer sent, and she's been emailed to let her know." };
+    }
+    return { ok: "Answer saved. She has no email address, so she'll see it on that chapter." };
+  }
   return { ok: "Answer sent. The learner sees it on that chapter." };
 }
 
