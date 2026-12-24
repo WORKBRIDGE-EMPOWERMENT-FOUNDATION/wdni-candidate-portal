@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { computeScore, PROGRESS_COLUMNS, type ProgressRow } from "@/lib/academy/progress";
 import { getAcademySettings } from "@/lib/academy/server";
+import { ActionForm } from "@/components/ActionForm";
 import { requireAdmin } from "@/lib/auth";
+import { getWhatsAppGroup } from "@/lib/cohort";
+import { saveWhatsAppLink } from "./cohort-actions";
 import { STATUSES, STATUS_LABELS, formatDateTime, one, type CandidateStatus } from "@/lib/constants";
 import { formatSessionDate } from "@/lib/sessions";
 
@@ -56,6 +59,7 @@ export default async function OverviewPage() {
     { data: pre },
     { count: emails },
     { count: sms },
+    whatsapp,
   ] = await Promise.all([
     supabase.from("shortlist").select("id, full_name, status, submissions(submitted_at)"),
     getAcademySettings(supabase),
@@ -65,6 +69,7 @@ export default async function OverviewPage() {
     supabase.from("pretraining_requests").select("status"),
     supabase.from("email_log").select("id", { count: "exact", head: true }).eq("status", "sent").gte("created_at", weekAgo),
     supabase.from("sms_log").select("id", { count: "exact", head: true }).eq("status", "sent").gte("created_at", weekAgo),
+    getWhatsAppGroup(supabase),
   ]);
 
   const all = people ?? [];
@@ -233,6 +238,31 @@ export default async function OverviewPage() {
             <Link href="/admin/sms" className="font-bold text-brand-dark hover:underline">SMS candidates →</Link>
           </p>
         </Card>
+
+        <section className="panel p-5 md:col-span-2 xl:col-span-3">
+          <h2 className="text-lg">Cohort WhatsApp group</h2>
+          {whatsapp.ready ? (
+            <>
+              <p className="mt-1 text-[14px] text-muted">
+                {whatsapp.url
+                  ? "Approved candidates see a “Join the WDNI Pioneer 100 WhatsApp group” card on their home page. If you reset the link in WhatsApp, paste the new one here."
+                  : "Paste the group's invite link to show a join card on approved candidates' home page. Only approved candidates can see it."}
+              </p>
+              <ActionForm action={saveWhatsAppLink} submitLabel="Save link" buttonClassName="btn-secondary"
+                className="mt-3 flex flex-wrap items-end gap-3">
+                <label className="min-w-0 flex-1 basis-72">
+                  <span className="field-label">Invite link</span>
+                  <input name="whatsapp_url" type="url" defaultValue={whatsapp.url ?? ""} placeholder="https://chat.whatsapp.com/…" className="input mt-1" />
+                </label>
+              </ActionForm>
+              <p className="mt-2 text-[13px] text-muted">Leave it empty and save to hide the card.</p>
+            </>
+          ) : (
+            <p className="mt-1 text-[14px] text-orange-800">
+              One setup step: run <code>supabase/migrations/2026-12-24-cohort-links.sql</code> in the Supabase SQL editor.
+            </p>
+          )}
+        </section>
       </div>
     </div>
   );

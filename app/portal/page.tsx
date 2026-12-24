@@ -7,6 +7,7 @@ import { CHAPTERS, ORIENTATION, STEP_KEYS, stepTitle, type StepKey } from "@/lib
 import { formatDay, hasAccess, learnerAccess, lagosToday, PROGRESS_COLUMNS, stepStatus, unlockDate, type ProgressRow } from "@/lib/academy/progress";
 import { getAcademySettings } from "@/lib/academy/server";
 import { CONTACT_EMAIL, CONTACT_PHONE, CONTACT_WHATSAPP } from "@/lib/constants";
+import { getWhatsAppGroup } from "@/lib/cohort";
 import { formatSessionDate } from "@/lib/sessions";
 import { createClient } from "@/lib/supabase/server";
 import CandidateFilePage from "./file/page";
@@ -61,7 +62,7 @@ export default async function PortalHome() {
   if (entry.status !== "approved") return <CandidateFilePage />;
 
   const id = shortlistId as string;
-  const [settings, { data: progress }, { data: completion }, { data: sessions }, { data: views }, { data: pre }] = await Promise.all([
+  const [settings, { data: progress }, { data: completion }, { data: sessions }, { data: views }, { data: pre }, whatsapp] = await Promise.all([
     getAcademySettings(supabase),
     supabase.from("academy_progress").select(PROGRESS_COLUMNS).eq("shortlist_id", id),
     supabase.from("academy_completion").select("status").eq("shortlist_id", id).maybeSingle(),
@@ -73,6 +74,7 @@ export default async function PortalHome() {
       .order("created_at", { ascending: false }),
     supabase.from("class_session_views").select("session_id").eq("shortlist_id", id),
     supabase.from("pretraining_requests").select("status, due_date, note").eq("shortlist_id", id).maybeSingle(),
+    getWhatsAppGroup(supabase),
   ]);
   const preOpen = pre && (pre.status === "requested" || pre.status === "needs_changes");
 
@@ -127,6 +129,23 @@ export default async function PortalHome() {
             </div>
             <span className="btn-primary">Open →</span>
           </Link>
+        )}
+
+        {whatsapp.url && (
+          <a href={whatsapp.url} target="_blank" rel="noopener noreferrer"
+            className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border-2 border-brand bg-brand-50 p-5 hover:bg-brand-100 sm:p-6">
+            <div className="flex items-start gap-4">
+              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-brand text-white"><Icon name="chat" className="h-6 w-6" /></span>
+              <div>
+                <p className="text-[12px] font-extrabold uppercase tracking-wider text-brand-dark">Official cohort group</p>
+                <p className="mt-0.5 font-display text-xl font-extrabold">Join the WDNI Pioneer 100 WhatsApp group</p>
+                <p className="mt-1 text-[15px] text-muted">
+                  Updates, session reminders and course news. WDNI will never ask for money, OTPs or passwords in the group.
+                </p>
+              </div>
+            </div>
+            <span className="btn-primary">Join on WhatsApp →</span>
+          </a>
         )}
 
         <div className="mt-6 grid gap-4 md:grid-cols-2">
