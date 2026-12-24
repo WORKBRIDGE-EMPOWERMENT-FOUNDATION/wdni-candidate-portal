@@ -41,7 +41,7 @@ export const ANSWERS: Record<string, Key> = {
 };
 
 /** Shown for a wrong answer while attempts remain. Points the learner back to the idea, not the option. */
-const HINTS: Record<string, string> = {
+export const HINTS: Record<string, string> = {
   "ch1-q1": "Think about what comes after this academy, and what it can and can’t promise.",
   "ch1-q2": "Missing a session is okay. What keeps you learning and your account safe?",
   "ch1-q3": "A professional identity is about how you behave, every day.",

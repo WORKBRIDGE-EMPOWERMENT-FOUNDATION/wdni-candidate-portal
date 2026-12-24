@@ -2,7 +2,7 @@ import { Icon } from "@/components/Icon";
 import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
 import { paginate, Pagination } from "@/components/Pagination";
-import { MAX_ATTEMPTS, ANSWERS } from "@/lib/academy/answers";
+import { MAX_ATTEMPTS, ANSWERS, HINTS } from "@/lib/academy/answers";
 import { CHAPTERS, CHAPTER_KEYS, FINAL, ORIENTATION, STEP_KEYS, type StepKey } from "@/lib/academy/content";
 import {
   computeScore, formatDay, isUnlocked, lagosToday, PROGRESS_COLUMNS, stepStatus, unlockDate, type ProgressRow, type StepStatus,
@@ -572,7 +572,8 @@ function ContentTab() {
                           </li>
                         ))}
                       </ul>
-                      <p className="mt-1.5 text-muted">{key.why}</p>
+                      <p className="mt-1.5 text-muted"><strong className="text-ink">Why:</strong> {key.why}</p>
+                      {HINTS[q.id] && <p className="mt-1 text-muted"><strong className="text-ink">Hint</strong> (shown for a wrong answer before the answers are revealed): {HINTS[q.id]}</p>}
                     </li>
                   );
                 })}
